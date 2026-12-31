@@ -1,0 +1,16 @@
+extends SceneTree
+const City = preload("res://game/city_sim.gd")
+func _initialize() -> void:
+	var city = City.new()
+	assert(city.residents.size() == 25)
+	city.witness("choice",20)
+	var before = city.snapshot()
+	var prediction = city.forecast("community",3)
+	assert(prediction.jobs == 14)
+	assert(city.snapshot() == before)
+	city.tick("community")
+	assert(city.jobs == 10)
+	assert(city.rumors[0].heard == 8)
+	assert(city.residents[7].memory.has("heard:choice"))
+	print("City simulation tests passed")
+	quit()

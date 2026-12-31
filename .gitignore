@@ -1,0 +1,7 @@
+.godot/
+*.tmp
+
+build/
+chat_files/
+
+releases/

@@ -1,0 +1,29 @@
+Echoes of Tomorrow 0.74   /   Development build
+
+Working in the automated checks
+Local rescue drone co-op and automatic first aid. See PLAY.txt for controls.
+The missing manifest adds a two-year courier job. Sedans have static cabins.
+Opening missions, six decision chapters, four endings and four follow-up missions.
+Driving, melee, guard pursuits, 25 residents, traffic, jobs and five properties.
+Quiet movement, sight cones, rain visibility and rear takedowns.
+Manual saves, checkpoints, controller mappings, settings and field journal.
+T compares outcomes before a decision. Y switches between 2045 and 2065.
+The future landmarks are non-solid projections. The forecast assumes no further
+intervention over ten shifts. It does not predict every story event.
+
+Release priorities
+1. Run a native Windows playthrough and test keyboard, mouse and physical gamepad.
+   Measure frame times, memory, loading and performance on integrated graphics.
+   The benchmark times six camera orbits and captures three encounter shots.
+2. Replace basic character and vehicle meshes with detailed rigged assets.
+   Improve facial animation, building interiors, lighting, surfaces and level of detail.
+3. Expand mission variety and the consequences of changing years. Current objectives
+   rely heavily on travel, interactions, equipment transfer and dialogue choices.
+4. Expand pedestrian routines, traffic beyond the four-car loop and melee encounters.
+5. Stage individual cutscenes and record dialogue and environmental audio.
+   All four epilogues and eight legacy steps have AI narration. Opening and chapter narration is partial.
+6. Complete balancing, save migration checks, accessibility, localization and signing.
+   The executable is unsigned. Direct network drone co-op is experimental.
+
+Headless tests exercise game logic. They cannot establish visual quality, native
+Windows compatibility, hardware FPS, audio quality or the feel of controls.

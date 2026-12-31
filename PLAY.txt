@@ -1,0 +1,69 @@
+ECHOES OF TOMORROW    /    0.74    /    Windows x64 development build
+
+Extract the ZIP first. Launch EchoesOfTomorrow.exe. Godot is bundled.
+The executable is unsigned. This build has been tested headlessly on Linux.
+Native Windows rendering, performance and physical controllers remain unverified.
+
+Choose New game. Follow the gold marker to Arjun's garage, then press E on foot.
+Tab opens your field journal. Press Esc to pause, change settings or recover
+your car. F11 switches fullscreen. Switching away pauses active gameplay.
+
+WASD move or drive     Shift sprint       Mouse look     F enter or exit
+Space brake            Z chase view       X rear view    1 / 2 story choice
+Y switch year          L evidence         G talk         I sponsor a job
+Q strike               C timed block      H heal         J buy a kit
+K district jobs        N switch route     O properties   P buy    U improve
+B workshop trade       V visit venue      F1 details     F2 graphics
+F3 paint car           F4 outfit          R rain         M mute
+
+F6 saves manually. F9 loads the manual slot. Restore checkpoint returns to
+automatic story progress. Starting a new story replaces the checkpoint when
+you complete the first objective. Manual saves remain separate.
+
+Optional benchmark: run Benchmark.cmd with the game closed. It cycles graphics
+presets and weather for about a minute, then writes benchmark.json and nine
+screenshots to the game's user data folder. Existing benchmark files with
+the same names are replaced. It does not write story progress.
+
+Future Echo   /   Press T or hold Back and tap RB before a decision to compare
+outcomes. Close the journal, then choose at the gold marker. Use Y to see the
+future landmarks after unlocking 2065. See STATUS.txt for current limitations.
+
+Stealth   Hold Ctrl on foot to move quietly. Approach an unaware guard from
+behind and press Q within two metres. Inside 1.1 metres they sense you.
+Rain shortens initial sight range. Alerted guards can still track you.
+
+The missing manifest   After unlocking Future Echo, press K at the purple
+marker 40 m west of the centre. Scan at the centre in 2065 and deliver
+40 m east in 2045. Use Y to change year and K at each stop. Base pay $85.
+
+Rescue service and shared-keyboard co-op
+On foot at 1–25 HP, the drone automatically restores 30 HP if charged.
+F7 switches between automatic service and a second player. Use arrow keys
+to steer within four metres of Alex. Hold End near Alex to heal, or Delete
+within 2.5 metres of a visible hostile guard to interrupt and stun for 3s.
+Healing uses 60s of shared recharge, stun uses 12s. Driving docks the drone.
+
+Network drone co-op for two trusted players
+Host runs Host.cmd and enters a game. Pilot runs Pilot.cmd and enters the
+host IPv4 address. Both need this version and a route between the computers
+on UDP 27845. Use a private LAN or trusted private network. The host
+presses F8 to approve a request or F10 to reject or disconnect. There is no password, matchmaking, relay or NAT traversal.
+The pilot has a north-up tactical map. Use arrows to fly, End for first aid,
+Delete to stun, Esc to disconnect. The host controls the story and saves.
+Do not expose the unauthenticated host to public networks.
+
+v0.74   Both players must use this version. On the pilot map, each ring
+is two metres. Gold indicates patrol, red indicates alert, and blue shows
+remaining stun time. Lines indicate facing direction. After standby or a
+signal interruption, release all drone controls before sending a new command.
+
+From the title screen choose Host co-op, then start or continue a game.
+The pilot enters the host IPv4 address and selects Join as pilot. Only
+accept the expected player on a trusted private network. Approval requests
+expire after 30 seconds. Launch scripts remain available as shortcuts.
+
+Police clearance   After the garage decision, show the recovered depot
+record with Backspace on foot within 8 m of a conscious officer in view.
+Patrols stand down for 25 seconds. A strike or drone stun ends the pass.
+The record can be shown again 90 seconds after its last successful use.
