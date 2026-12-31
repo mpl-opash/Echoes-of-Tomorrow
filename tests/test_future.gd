@@ -18,7 +18,7 @@ func run() -> void:
 	for pick in 2:
 		game.campaign = game.Campaign.new()
 		game.state.cash = 500
-		for i in 6:
+		for i in game.campaign.CHAPTERS.size():
 			game.campaign.step = 2
 			var before = game.city.snapshot()
 			var story = game.state.snapshot()
@@ -36,5 +36,5 @@ func run() -> void:
 			assert(game.future_props.get_child_count() == 0)
 	game.queue_free()
 	await process_frame
-	print("Decision previews and 12 future landmark variants passed")
+	print("Decision previews and 14 future landmark variants passed")
 	quit()

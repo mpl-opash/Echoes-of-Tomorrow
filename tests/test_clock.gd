@@ -35,7 +35,7 @@ func run() -> void:
 	assert(speed > 0 and is_equal_approx(game.traffic_speed[0],speed))
 	assert(game.clock == 120 and game.intersection_clock == 15)
 	assert(game.weather and game.atmosphere.rain.emitting)
-	assert(game.sun.light_energy < 0.1 and game.last_signal_phase == 2)
+	assert(game.sun.light_energy < 0.25 and game.last_signal_phase == 2)
 	assert(game.pedestrians[7].position.is_equal_approx(Vector3(-5.05,0.16,22)))
 	assert(is_equal_approx(game.pedestrians[7].rotation.y,1.4))
 	var data = JSON.parse_string(FileAccess.get_file_as_string(game.save_path))

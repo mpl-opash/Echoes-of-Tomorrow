@@ -51,7 +51,7 @@ func run() -> void:
 	game.jobs.active = 1
 	game.jobs.checkpoint = 1
 	game.save_game()
-	var paths = {"000000":"The Architect", "111101":"The Liberator", "111111":"The Emperor", "111110":"The Ordinary Life"}
+	var paths = {"0000000":"The New Civilization", "1111010":"The Liberator", "1111111":"The Emperor", "1111100":"The Ordinary Life"}
 	for path in paths:
 		game.load_game()
 		assert(game.notice == "Story and district restored.")

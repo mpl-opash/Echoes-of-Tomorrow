@@ -1,19 +1,23 @@
 extends RefCounted
-# Authored follow-up campaign. Each chapter has a choice and a consequence.
+# Authored campaign: 7 chapters, 14 field operations, 7 endings.
 const CHAPTERS = [
  {"title":"The Forgotten City","location":Vector3(20,0,25),"brief":"Maya found erased citizens. Publish their testimony or protect their identities?","choices":["Publish testimony","Protect identities"],"trust":[15,5],"cash":[0,40]},
  {"title":"The Rise","location":Vector3(-12,0,-5),"brief":"Arjun needs a partner. Fund his workshop or accept a corporate contract?","choices":["Fund workshop","Corporate contract"],"trust":[15,-10],"cash":[-50,150]},
  {"title":"The Truth","location":Vector3(22,0,-34),"brief":"The archive proves you helped build ORIGIN. Confess or conceal your role?","choices":["Confess","Conceal"],"trust":[20,-15],"cash":[0,50]},
  {"title":"The Broken World","location":Vector3(-35,0,25),"brief":"A blackout threatens the district. Restore public services or protect AION assets?","choices":["Restore services","Protect assets"],"trust":[20,-10],"cash":[0,100]},
  {"title":"The Future You Choose","location":Vector3(20,0,25),"brief":"ORIGIN awaits your decision. Distribute its authority or retain central control?","choices":["Distribute authority","Central control"],"trust":[25,-20],"cash":[0,200]},
- {"title":"The Next Generation","location":Vector3(-12,0,-5),"brief":"Twenty years later, decide what your successor inherits: a public archive or a private empire.","choices":["Public archive","Private empire"],"trust":[10,-5],"cash":[0,100]}
+ {"title":"The Next Generation","location":Vector3(-12,0,-5),"brief":"Twenty years later, decide what your successor inherits: a public archive or a private empire.","choices":["Public archive","Private empire"],"trust":[10,-5],"cash":[0,100]},
+ {"title":"The Echo After","location":Vector3(0,0,-58),"brief":"At the dawn beacon, decide the final legacy: preserve living memory or seal the ledger.","choices":["Preserve living memory","Seal the ledger"],"trust":[20,-10],"cash":[0,100]}
 ]
 var index: int = 0
 var choices: Array = []
+
 func complete() -> bool:
  return index >= CHAPTERS.size()
+
 func current() -> Dictionary:
  return {} if complete() else CHAPTERS[index]
+
 func select(option: int, state, city) -> bool:
  if complete() or pending() or option < 0 or option > 1:
   return false
@@ -29,12 +33,24 @@ func select(option: int, state, city) -> bool:
  index += 1
  step = 0
  return true
+
 func ending() -> String:
- if not complete():
+ if choices.size() < 6:
   return "Unwritten"
+ if choices.size() == 6:
+  if choices[4] == 0:
+   return "The Architect" if choices.count(0) >= 4 else "The Liberator"
+  return "The Emperor" if choices[5] == 1 else "The Ordinary Life"
  if choices[4] == 0:
+  if choices[6] == 1:
+   return "The Forgotten"
+  if choices.count(0) == 7:
+   return "The New Civilization"
   return "The Architect" if choices.count(0) >= 4 else "The Liberator"
- return "The Emperor" if choices[5] == 1 else "The Ordinary Life"
+ if choices[6] == 1:
+  return "The Emperor" if choices[5] == 1 else "The Collapse"
+ return "The Ordinary Life"
+
 func restore(data: Variant) -> bool:
  if not data is Array or data.size() > CHAPTERS.size():
   return false
@@ -58,6 +74,12 @@ func epilogue() -> String:
    return "Your successor takes the master key. At midnight your own name vanishes from the archive. You taught the machine how."
   "The Ordinary Life":
    return "The archive goes public. You give up your seat and take the morning shift at the garage. For once, tomorrow is a blank page."
+  "The New Civilization":
+   return "Nova Meridian writes its charter in the open. Every resident carries a shared copy of tomorrow."
+  "The Collapse":
+   return "When the vault failed, the city fell silent. Only small crews kept the lights alive block by block."
+  "The Forgotten":
+   return "You sealed every record, including your own. The city wakes to peace without knowing who paid for it."
  return ""
 
 # Each operation has a stable save ID, site, required year, travel mode and finding.
@@ -85,9 +107,14 @@ const OPS = [
  [
   ["letter",Vector3(20,0,25),false,false,"Seal Maya's letter","Maya writes a single question. Who gets to correct the record when we are gone?"],
   ["reply",Vector3(20,0,25),true,false,"Read your successor's reply","Your successor has left the envelope open. Inside is a blank page and your garage key."]
+ ],
+ [
+  ["monument",Vector3(0,0,-58),true,false,"Inspect the meridian monument","In 2065 the monument hums with names saved across both timelines."],
+  ["beacon",Vector3(16,0,-58),false,false,"Align the dawn beacon","The dawn beacon locks onto Nova Meridian. One final choice decides who remembers."]
  ]
 ]
 var step := 0
+var last_op_id := ""
 
 func pending() -> bool:
  return not complete() and step < OPS[index].size()
@@ -106,6 +133,7 @@ func instruction(echo: bool) -> String:
  return "%s · %s%s · %s · E" % [task[4], "" if task[2] == echo else "Y → ",year,mode]
 
 func investigate(pos: Vector3, echo: bool, driving: bool, speed: float, state) -> String:
+ last_op_id = ""
  if not pending():
   return ""
  var task: Array = OPS[index][step]
@@ -113,7 +141,8 @@ func investigate(pos: Vector3, echo: bool, driving: bool, speed: float, state) -
   return instruction(echo)
  if driving and absf(speed) > 0.5:
   return "Hold Space to stop the car before transferring."
- state.events.append("operation:" + str(task[0]))
+ last_op_id = str(task[0])
+ state.events.append("operation:" + last_op_id)
  step += 1
  return task[5]
 

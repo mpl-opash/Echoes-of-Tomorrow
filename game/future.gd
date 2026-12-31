@@ -6,7 +6,8 @@ const SITES = [
 	[Vector3(23,0,-35),"Public inquiry","Sealed records"],
 	[Vector3(-49,0,17),"Ward backup grid","Vault substation"],
 	[Vector3(20,0,36),"Neighborhood relays","Central transmitter"],
-	[Vector3(49,0,-7),"Open reading garden","Private archive"]
+	[Vector3(49,0,-7),"Open reading garden","Private archive"],
+	[Vector3(0,0,-58),"Living memory spire","Sealed vault pillar"]
 ]
 
 static func report(game: Node) -> String:
@@ -59,7 +60,7 @@ static func build(game: Node) -> void:
 				game.echo_block(p+Vector3(0,3.3,0),Vector3(4.8,0.22,3),tint)
 				if pick == 1:
 					game.echo_block(p+Vector3(0,1.5,1),Vector3(3.8,3,0.15),tint)
-			3,4:
+			3,4,6:
 				for side in ([-1,0,1] if pick == 0 else [0]):
 					var h := 2.4 if pick == 0 else 4.0
 					game.echo_block(p+Vector3(side*1.5,h/2,0),Vector3(0.22,h,0.22),tint)

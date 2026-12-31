@@ -1,6 +1,29 @@
 extends Node3D
 const State = preload("res://game/world_state.gd")
+const Locale = preload("res://game/localization.gd")
+const CityProps = preload("res://game/city_props.gd")
+const RealAssets = preload("res://game/real_assets.gd")
+const Vehicles = preload("res://game/vehicle_catalog.gd")
+const Wanted = preload("res://game/wanted_system.gd")
 var state = State.new()
+var wanted = Wanted.new()
+var emp := preload("res://game/emp_system.gd").new()
+var phone := preload("res://game/phone_ui.gd").new()
+var phone_from_pause := false
+var fuel := 100.0
+var vehicle_index: int = 0
+var benchmark_active := false
+var lan := preload("res://game/lan_discovery.gd").new()
+var matchmaker := preload("res://game/matchmaker_client.gd").new()
+var lamp_lights: Array[OmniLight3D] = []
+var car_headlights: Array[SpotLight3D] = []
+var night_amount := 0.0
+var hud_glass: PanelContainer
+var asphalt_mat: StandardMaterial3D
+var title_heading_label: Label
+var title_tagline_label: Label
+var title_buttons: Dictionary = {}
+var pause_buttons: Dictionary = {}
 const PAINTS = [Color("b74c38"), Color("a82930"), Color("22262b"), Color("d4e5e3"), Color("38765c")]
 var paint_index: int = 0
 const OUTFITS = [Color("536e85"), Color("344d3b"), Color("292b32"), Color("8a5540"), Color("b4b0a2")]
@@ -132,12 +155,15 @@ var locations := [Vector3(-12,0,-5),Vector3(22,0,-34),Vector3(20,0,25),Vector3(-
 func _ready() -> void:
 	add_child(sound)
 	add_child(atmosphere)
+	add_child(lan)
+	add_child(matchmaker)
 	build_world()
 	player = make_actor(Vector3(0,0,8), Color("536e85"), false)
 	var pack := preload("res://assets/models/courier.glb").instantiate()
 	pack.name = "CourierPack"
 	player.add_child(pack)
-	car = make_actor(Vector3(4,0,8), Color("b74c38"), true)
+	car = make_actor(Vector3(4,0,8), Color("b74c38"), true, vehicle_index)
+	car_headlights = CityProps.attach_headlights(car)
 	add_child(rescue)
 	rescue.assemble(self)
 	build_venues()
@@ -152,12 +178,15 @@ func _ready() -> void:
 	var layer = CanvasLayer.new()
 	add_child(layer)
 	hud = Label.new()
-	hud.position = Vector2(20,18)
-	hud.add_theme_font_size_override("font_size",17)
-	hud.add_theme_color_override("font_shadow_color", Color.BLACK)
-	hud.add_theme_constant_override("shadow_offset_x", 2)
-	hud.add_theme_constant_override("shadow_offset_y", 2)
-	layer.add_child(hud)
+	hud.add_theme_font_size_override("font_size",16)
+	hud.add_theme_color_override("font_color", Color("eef5fb"))
+	hud.add_theme_color_override("font_shadow_color", Color(0,0,0,0.85))
+	hud.add_theme_constant_override("shadow_offset_x", 1)
+	hud.add_theme_constant_override("shadow_offset_y", 1)
+	minimap = preload("res://game/minimap.gd").new()
+	hud_glass = CityProps.apply_hud_glass(hud, minimap)
+	hud_glass.add_child(hud)
+	layer.add_child(hud_glass)
 	fps_label = Label.new()
 	fps_label.position = Vector2(20, 630)
 	fps_label.add_theme_color_override("font_shadow_color", Color.BLACK)
@@ -178,7 +207,6 @@ func _ready() -> void:
 	message.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	message.add_theme_font_size_override("font_size",18)
 	layer.add_child(message)
-	minimap = preload("res://game/minimap.gd").new()
 	layer.add_child(minimap)
 	minimap.routes.build(self)
 	minimap.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
@@ -210,14 +238,17 @@ func _ready() -> void:
 	pause_panel.custom_minimum_size = Vector2(320,180)
 	var menu = VBoxContainer.new()
 	pause_panel.add_child(menu)
-	for label in ["Resume", "Field journal", "Recover player and car", "Save progress", "Load progress", "Restore checkpoint", "Settings", "Quit game"]:
+	for pair in [["Resume","resume"], ["Field journal","journal"], ["Phone","phone_title"], ["Recover player and car","recover"], ["Save progress","save"], ["Load progress","load"], ["Restore checkpoint","restore_cp"], ["Settings","settings"], ["Quit game","quit_game"]]:
+		var label: String = pair[0]
 		var button = Button.new()
 		button.text = label
+		pause_buttons[pair[1]] = button
 		menu.add_child(button)
 		match label:
 			"Settings": button.pressed.connect(open_settings)
 			"Restore checkpoint": button.pressed.connect(load_checkpoint)
 			"Field journal": button.pressed.connect(open_journal)
+			"Phone": button.pressed.connect(open_phone)
 			"Recover player and car": button.pressed.connect(request_recovery)
 			"Resume": button.pressed.connect(toggle_pause)
 			"Save progress": button.pressed.connect(save_game)
@@ -225,25 +256,42 @@ func _ready() -> void:
 			"Quit game": button.pressed.connect(get_tree().quit)
 	pause_panel.hide()
 	title_panel = PanelContainer.new()
+	var title_style := StyleBoxFlat.new()
+	title_style.bg_color = Color(0.05, 0.09, 0.14, 0.90)
+	title_style.border_color = Color("5fe3d8")
+	title_style.border_width_top = 3
+	title_style.set_corner_radius_all(12)
+	title_style.set_content_margin_all(20)
+	title_panel.add_theme_stylebox_override("panel", title_style)
 	layer.add_child(title_panel)
 	title_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	title_panel.offset_left = -220
-	title_panel.offset_right = 220
-	title_panel.offset_top = -130
-	title_panel.offset_bottom = 130
+	title_panel.offset_left = -265
+	title_panel.offset_right = 265
+	title_panel.offset_top = -195
+	title_panel.offset_bottom = 195
 	var title_menu = VBoxContainer.new()
+	title_menu.add_theme_constant_override("separation", 6)
 	title_panel.add_child(title_menu)
 	var heading = Label.new()
-	heading.text = "ECHOES OF TOMORROW\nNOVA MERIDIAN • 2045   |   v0.74"
+	heading.text = "ECHOES OF TOMORROW\nNOVA MERIDIAN • 2045   |   v1.0"
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	heading.add_theme_font_size_override("font_size", 28)
+	heading.add_theme_font_size_override("font_size", 26)
+	title_heading_label = heading
 	title_menu.add_child(heading)
+	title_tagline_label = Label.new()
+	title_tagline_label.text = Locale.text(prefs.language, "tagline")
+	title_tagline_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title_tagline_label.add_theme_color_override("font_color", Color("63dcc6"))
+	title_tagline_label.add_theme_font_size_override("font_size", 14)
+	title_menu.add_child(title_tagline_label)
 	title_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title_status.text = "Story checkpoints and manual saves are separate."
 	title_menu.add_child(title_status)
-	for label in ["New game", "Continue saved game", "Restore checkpoint", "Settings", "Quit"]:
+	for pair in [["New game","new_game"], ["Continue saved game","continue"], ["Restore checkpoint","restore_cp"], ["Settings","settings"], ["Quit","quit"]]:
+		var label: String = pair[0]
 		var button = Button.new()
 		button.text = label
+		title_buttons[pair[1]] = button
 		title_menu.add_child(button)
 		match label:
 			"Settings": button.pressed.connect(open_settings)
@@ -261,26 +309,49 @@ func _ready() -> void:
 	address.max_length = 15
 	address.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	network.add_child(address)
+	var code_edit := LineEdit.new()
+	code_edit.placeholder_text = "Room code"
+	code_edit.max_length = 6
+	code_edit.custom_minimum_size = Vector2(92, 0)
+	network.add_child(code_edit)
 	var join := Button.new()
 	join.text = "Join as pilot"
 	network.add_child(join)
+	var lan_btn := Button.new()
+	lan_btn.text = "Scan LAN"
+	network.add_child(lan_btn)
+	lan_btn.pressed.connect(func():
+		if lan.start_scan() == OK:
+			var found := lan.active_rooms()
+			if found.is_empty():
+				title_status.text = "Scanning LAN UDP 27846... click again in 2s."
+			else:
+				var first: Dictionary = found[0]
+				address.text = str(first.ip)
+				code_edit.text = str(first.code)
+				title_status.text = "Found %s (%s) at %s" % [first.name, first.code, first.ip]
+		else:
+			title_status.text = "LAN scan unavailable on UDP 27846.")
 	host.pressed.connect(func():
-		if uplink.launch(self,"") == OK:
-			title_status.text = "Hosting · Start or continue your game"
+		if uplink.launch(self,"","",true) == OK:
+			lan.start_host_beacon(uplink.room_code)
+			title_status.text = "Hosting · Room code: %s · Start or continue game" % uplink.room_code
 			network.hide()
 		else: title_status.text = "Unable to host on UDP 27845")
 	join.pressed.connect(func():
 		var ip := address.text.strip_edges()
 		if not ip.is_valid_ip_address() or ip.contains(":"):
 			title_status.text = "Enter a valid IPv4 address."
-		elif uplink.launch(self,ip) != OK:
+		elif uplink.launch(self,ip,code_edit.text.strip_edges()) != OK:
 			title_status.text = "Unable to join host.")
-	title_menu.get_child(2).grab_focus()
+	title_buttons["new_game"].grab_focus()
 	Input.joy_connection_changed.connect(controller_changed)
 	for device in Input.get_connected_joypads():
 		controller_changed(device,true)
 	layer.add_child(journal)
 	journal.dismissed.connect(close_journal)
+	layer.add_child(phone)
+	phone.dismissed.connect(close_phone)
 	layer.add_child(prefs)
 	prefs.changed.connect(apply_preferences)
 	prefs.closed.connect(close_settings)
@@ -336,6 +407,24 @@ func close_journal() -> void:
 	else:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
+func open_phone() -> void:
+	if journal.visible:
+		journal.hide()
+	phone_from_pause = paused
+	paused = true
+	pause_panel.hide()
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	phone.open(self)
+
+func close_phone() -> void:
+	phone.hide()
+	paused = phone_from_pause
+	pause_panel.visible = paused
+	if paused:
+		focus_menu()
+	else:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
 func open_settings() -> void:
 	title_panel.hide()
 	pause_panel.hide()
@@ -353,6 +442,21 @@ func apply_preferences() -> void:
 	if graphics_quality != prefs.quality:
 		graphics_quality = prefs.quality
 		apply_graphics_quality()
+	apply_localization()
+
+func apply_localization() -> void:
+	var lang: String = prefs.language
+	if title_heading_label:
+		title_heading_label.text = "ECHOES OF TOMORROW\n" + Locale.text(lang, "title_sub")
+	if title_tagline_label:
+		title_tagline_label.text = Locale.text(lang, "tagline")
+	for key in title_buttons:
+		title_buttons[key].text = Locale.text(lang, key)
+	for key in pause_buttons:
+		pause_buttons[key].text = Locale.text(lang, key)
+	for panel in [title_panel, pause_panel, hud_glass, phone]:
+		if panel:
+			Locale.apply_theme_font(panel, lang)
 
 func start_game() -> void:
 	starting = false
@@ -375,6 +479,7 @@ func material(color: Color) -> StandardMaterial3D:
 		m.albedo_texture = preload("res://assets/asphalt.png")
 		m.uv1_triplanar = true
 		m.uv1_scale = Vector3(0.5,0.5,0.5)
+		asphalt_mat = m
 	elif color == Color("b4a69b"):
 		m.albedo_texture = preload("res://assets/masonry.png")
 		m.uv1_triplanar = true
@@ -391,6 +496,12 @@ func material(color: Color) -> StandardMaterial3D:
 	elif color in [Color("45677c"),Color("486577")]:
 		m.roughness = 0.19
 		m.metallic = 0.42
+	if m.albedo_texture != null:
+		var nmap := RealAssets.normal_from_albedo(m.albedo_texture, 3.0)
+		if nmap != null:
+			m.normal_enabled = true
+			m.normal_texture = nmap
+			m.normal_scale = 0.75
 	material_cache[color] = m
 	return m
 func box(parent: Node3D, pos: Vector3, size: Vector3, color: Color, solid := false) -> MeshInstance3D:
@@ -419,10 +530,15 @@ func build_world() -> void:
 	e.sky = Sky.new()
 	e.sky.sky_material = ProceduralSkyMaterial.new()
 	e.sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
-	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	e.tonemap_exposure = 1.25
+	e.tonemap_mode = Environment.TONE_MAPPER_ACES
+	e.tonemap_exposure = 0.94
+	e.glow_enabled = true
+	e.glow_intensity = 0.45
+	e.glow_bloom = 0.08
+	e.glow_hdr_threshold = 1.15
+	e.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
 	e.fog_enabled = true
-	e.fog_density = 0.0025
+	e.fog_density = 0.0022
 	e.background_color = Color("9db9cf")
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	e.ambient_light_color = Color("dbe5f2")
@@ -441,31 +557,63 @@ func build_world() -> void:
 			box(self,Vector3(x,0.035,z),Vector3(0.15,0.02,3),Color("d8c68c"))
 	for z in [-40,0,40]:
 		box(self,Vector3(0,0.02,z),Vector3(200,0.02,9),Color("343c43"))
+	var bldg_index := 0
+	var central_models := ["apartment_modern","apartment_deco","shop_retail","garage_repair","cinema_modern","shop_pharmacy","apartment_tower","apartment_modern"]
 	for x in [-20,20]:
 		for z in [-20,20]:
 			for offset in [-8,8]:
-				var h = 6.0 + abs(x+z+offset)*0.12
+				var h = 7.5 + abs(x+z+offset)*0.16
 				var p = Vector3(x+offset,h/2,z-7)
-				box(self,p,Vector3(9,h,8),Color("a3a6a5"),true)
-				decorate_facade(p, 9.0, h, 8.0)
+				var b_node := box(self,p,Vector3(9,h,8),Color("a3a6a5"),true)
+				var b_model: String = central_models[posmod(bldg_index, central_models.size())]
+				var real_bldg := RealAssets.spawn(b_model, -1.0, Vector3(9.4, h, 8.4), 0.0, true)
+				if real_bldg != null:
+					b_node.mesh = null
+					real_bldg.position = Vector3(p.x, 0.0, p.z)
+					add_child(real_bldg)
+				else:
+					decorate_facade(p, 9.0, h, 8.0)
+				CityProps.dress_building_facade(self, p, 9.0, h, 8.0, bldg_index)
+				bldg_index += 1
 	preload("res://game/streets.gd").build(self)
+	lamp_lights = CityProps.dress_streets(self)
 	build_road_signals()
-	# Outer districts: industrial east and residential west, with northern park.
+	# Outer districts: real PBR towers/warehouses/market buildings (solid collider kept intact).
+	var outer_idx := 0
 	for side in [-1,1]:
 		for z in [-65,-20,20,65]:
 			var px = side*75
-			var h = 5.0 if side == 1 else 12.0
-			box(self,Vector3(px,h/2,z),Vector3(18,h,15),Color("827f79") if side == 1 else Color("b4a69b"),true)
-			for level in range(1,int(h/2)+1):
-				box(self,Vector3(px,level*2-0.5,z+7.52),Vector3(14,0.8,0.04),Color("486577"))
+			var h = 8.0 if side == 1 else 15.0
+			var outer_col := box(self,Vector3(px,h/2,z),Vector3(18,h,15),Color("827f79") if side == 1 else Color("b4a69b"),true)
+			var o_model := "garage_repair" if side == 1 and outer_idx % 2 == 0 else ("cinema_modern" if side == 1 else ("apartment_tower" if outer_idx % 2 == 0 else "apartment_deco"))
+			var real_outer := RealAssets.spawn(o_model, -1.0, Vector3(17.5, h, 14.5), PI * 0.5 * (-side), false)
+			if real_outer != null:
+				outer_col.mesh = null
+				real_outer.position = Vector3(px, 0.0, z)
+				add_child(real_outer)
+			else:
+				for level in range(1,int(h/2)+1):
+					box(self,Vector3(px,level*2-0.5,z+7.52),Vector3(14,0.8,0.04),Color("486577"))
+			outer_idx += 1
 		box(self,Vector3(side*60,0.04,0),Vector3(2,0.08,190),Color("a4a49d"))
 	for x in [-20,20]:
 		for z in [-82,-70]:
 			box(self,Vector3(x,0.1,z),Vector3(12,0.2,8),Color("52764e"))
-			box(self,Vector3(x,0.55,z),Vector3(3,0.2,0.8),Color("795b42"),true)
+			var park_bench := RealAssets.spawn("park_bench", 0.88, Vector3.ZERO, 0.0, false)
+			if park_bench != null:
+				box(self,Vector3(x,0.55,z),Vector3(3,0.2,0.8),Color("795b42"),true).mesh = null
+				park_bench.position = Vector3(x, 0.2, z)
+				add_child(park_bench)
+			else:
+				box(self,Vector3(x,0.55,z),Vector3(3,0.2,0.8),Color("795b42"),true)
 	for z in [65,82]:
 		for x in [-20,20]:
-			box(self,Vector3(x,3,z),Vector3(12,6,10),Color("9a8b79"),true)
+			var m_col := box(self,Vector3(x,3,z),Vector3(12,6,10),Color("9a8b79"),true)
+			var m_real := RealAssets.spawn("shop_retail" if x < 0 else "shop_pharmacy", -1.0, Vector3(11.8, 6.2, 9.8), 0.0, false)
+			if m_real != null:
+				m_col.mesh = null
+				m_real.position = Vector3(x, 0.0, z)
+				add_child(m_real)
 	# Procedural streetscape, kept outside driving lanes.
 	for x in [-40,0,40]:
 		for z in [-30,-10,10,30]:
@@ -473,8 +621,13 @@ func build_world() -> void:
 				var px = x + side*5.5
 				box(self,Vector3(px,0.08,signf(z)*(12.5 if abs(z)==10 else 27.5)),Vector3(1.6,0.16,15),Color("a4a49d"))
 				px += side*1.0
-				box(self,Vector3(px,1.8,z),Vector3(0.13,3.6,0.13),Color("43494d"))
-				atmosphere.register_lamp(box(self,Vector3(px,3.6,z),Vector3(0.6,0.15,0.3),Color("e6d8a0")))
+				var real_lamp := RealAssets.spawn("street_lamp", 4.1, Vector3.ZERO, 0.0, false)
+				if real_lamp != null:
+					real_lamp.position = Vector3(px, 0.0, z)
+					add_child(real_lamp)
+				else:
+					box(self,Vector3(px,1.8,z),Vector3(0.13,3.6,0.13),Color("43494d"))
+				atmosphere.register_lamp(box(self,Vector3(px,3.95,z),Vector3(0.55,0.14,0.28),Color("e6d8a0")))
 	for x in [-52,52]:
 		for z in [-28,28]:
 			plant_tree(x,z)
@@ -485,13 +638,14 @@ func build_world() -> void:
 		var marker = Node3D.new()
 		add_child(marker)
 		marker.position = locations[i]
-		box(marker,Vector3(0,1.5,0),Vector3(0.4,3,0.4),Color("f4b942"))
+		CityProps.make_beacon(marker, Color("f4b942"), 3.2)
 		markers.append(marker)
 	for i in range(25):
 		var npc = Node3D.new()
 		add_child(npc)
 		build_humanoid(npc,Color.from_hsv(float(i)/25,0.45,0.75))
 		style_resident(npc,i)
+		CityProps.add_contact_shadow(npc, 0.42, 0.42)
 		npc.position = CitizenRoute.position_at(i,city.residents[i].employed,clock)
 		pedestrians.append(npc)
 		pedestrian_paces.append(0.0)
@@ -500,7 +654,7 @@ func build_world() -> void:
 	future_props.position = locations[4]
 	campaign_marker = Node3D.new()
 	add_child(campaign_marker)
-	box(campaign_marker,Vector3(0,1.5,0),Vector3(0.4,3,0.4),Color("f4b942"))
+	CityProps.make_beacon(campaign_marker, Color("63dcc6"), 3.4)
 func build_road_signals() -> void:
 	signal_red = StandardMaterial3D.new()
 	signal_red.albedo_color = Color("ff3030")
@@ -512,9 +666,9 @@ func build_road_signals() -> void:
 		for z in [-40, 0, 40]:
 			for axis_x in [true, false]:
 				var p := Vector3(x + (5.4 if axis_x else -5.4), 0, z + (5.4 if axis_x else -5.4))
-				box(self, p + Vector3(0, 1.5, 0), Vector3(0.14, 3, 0.14), Color("43494d"))
-				box(self, p + Vector3(0, 3.1, 0), Vector3(0.48, 0.65, 0.48), Color("222831"))
-				var lamp := box(self, p + Vector3(0, 3.1, 0), Vector3(0.52, 0.28, 0.52), Color("ff3030"))
+				box(self, p + Vector3(0, 1.85, 0), Vector3(0.12, 3.7, 0.12), Color("232a32"))
+				box(self, p + Vector3(0, 3.72, 0), Vector3(0.42, 0.98, 0.34), Color("181d23"))
+				var lamp := box(self, p + Vector3(0, 3.72, 0), Vector3(0.45, 0.28, 0.37), Color("ff3030"))
 				signal_lamps.append(lamp)
 				signal_axis.append(axis_x)
 	refresh_road_signals()
@@ -535,19 +689,22 @@ func decorate_facade(p: Vector3, width: float, height: float, depth: float) -> v
 		for column in [-1, 0, 1]:
 			var wx: float = p.x + float(column) * width * 0.29
 			box(self, Vector3(wx, float(level) * 2.0 + 0.4, front + 0.03), Vector3(1.65, 1.2, 0.06), Color("43494d"))
-			box(self, Vector3(wx, float(level) * 2.0 + 0.4, front + 0.08), Vector3(1.48, 1.02, 0.05), Color("45677c"))
+			var pane := box(self, Vector3(wx, float(level) * 2.0 + 0.4, front + 0.08), Vector3(1.48, 1.02, 0.05), Color("45677c"))
+			pane.material_override = CityProps.get_night_window_material()
 			box(self, Vector3(wx, float(level) * 2.0 - 0.23, front + 0.13), Vector3(1.8, 0.12, 0.28), Color("a4a49d"))
 
 func build_venues() -> void:
 	for venue in VENUES:
 		var p: Vector3 = venue.pos
 		var c: Color = venue.color
-		# Open-front walk-in buildings, with solid rear and side walls.
-		box(self,p+Vector3(0,0.04,0),Vector3(8,0.08,8),Color("999b96"))
-		box(self,p+Vector3(0,3.2,0),Vector3(8,0.3,8),c,true)
+		# Open-front walk-in buildings, with solid rear and side walls and dark fascia trim.
+		box(self,p+Vector3(0,0.04,0),Vector3(8,0.08,8),Color("6c7073"))
+		box(self,p+Vector3(0,3.2,0),Vector3(8.2,0.34,8.2),Color("29323b"),true)
+		box(self,p+Vector3(0,3.02,4.05),Vector3(8.2,0.14,0.18),c)
 		box(self,p+Vector3(0,1.5,-3.9),Vector3(8,3,0.2),c,true)
 		for side in [-1,1]:
 			box(self,p+Vector3(side*3.9,1.5,0),Vector3(0.2,3,8),c,true)
+			box(self,p+Vector3(side*3.95,1.5,4.02),Vector3(0.28,3.1,0.22),Color("29323b"))
 		box(self,p+Vector3(0,0.55,-2.5),Vector3(4,1.1,0.8),Color("596b70"),true)
 		var sign = Label3D.new()
 		preload("res://game/interiors.gd").furnish(self,venue)
@@ -568,32 +725,39 @@ func venue_action() -> void:
 			0:
 				if health >= 100:
 					say("Clinic: You are already healthy.")
-				elif property.owned.has(4) or Aftermath.active(campaign,state,"grid"):
+				elif property.owned.has(4) or Aftermath.active(campaign,state,"grid") or Aftermath.active(campaign,state,"journal"):
 					health = 100
 					say("Clinic · Treatment covered.")
+					sound.play_voice("res://assets/voices/venue_clinic.wav")
 				elif state.cash >= 15:
 					state.cash -= 15
 					health = 100
 					say("Clinic: Treatment complete ($15).")
+					sound.play_voice("res://assets/voices/venue_clinic.wav")
 				else:
 					say("Clinic: Treatment costs $15.")
 			1:
 				say("Archive: AION introduced ORIGIN in 2042. Public records vanished shortly afterward.")
+				sound.play_voice("res://assets/voices/venue_archive.wav")
 			2:
 				if property.owned.has(3):
 					stamina = 100.0
 					sprint_exhausted = false
 					say("Cafe · Stamina restored.")
+					sound.play_voice("res://assets/voices/venue_cafe.wav")
 					return
 				say("Cafe: District trust %d | Jobs %d | Funds $%d" % [state.trust,city.jobs,city.funds])
+				sound.play_voice("res://assets/voices/venue_cafe.wav")
 		return
 	say("Visit a clinic, archive or cafe (blue minimap markers).")
 
 func build_traffic() -> void:
+	var traffic_models := ["car_sedan_silver", "car_suv_black", "car_van_white", "car_police"]
 	for i in range(4):
 		var route := RoadLoop.points(i % 2 == 0)
 		var start := i * (RoadLoop.STEPS + 1)
-		var actor = make_actor(route[start],Color.from_hsv(float(i)/4,0.5,0.8),true)
+		var vspec := Vehicles.spec(i)
+		var actor = make_actor(route[start], vspec.default_color if i > 0 else Color.from_hsv(float(i)/4,0.5,0.8), true, i, traffic_models[i])
 		traffic.append(actor)
 		traffic_routes.append(route)
 		traffic_index.append((start+1)%route.size())
@@ -638,16 +802,14 @@ func update_traffic(delta: float) -> void:
 		roll_wheels(actor, traffic_speed[i], delta)
 func build_guards() -> void:
 	for pos in [Vector3(-46,0,18),Vector3(-32,0,20),Vector3(-46,0,30)]:
-		guards.append(make_actor(pos,Color("253950"),false))
-		var officer := guards.back() as Node3D
-		box(officer.get_node("Torso/NeckPivot/Features"),Vector3(0,1.793,0),Vector3(.24,.068,.25),Color("202e42"))
-		box(officer.get_node("Torso/NeckPivot/Features"),Vector3(0,1.765,-.128),Vector3(.23,.02,.115),Color("202e42"))
-		box(officer,Vector3(.11,1.35,-.15),Vector3(.055,.075,.018),Color("dfb44c"))
+		var officer: CharacterBody3D = make_actor(pos,Color("253950"),false,0,"char_police")
+		guards.append(officer)
 		var patch := Label3D.new()
 		officer.add_child(patch)
 		patch.text = "POLICE"
 		patch.pixel_size = .002
-		patch.position = Vector3(0,1.34,.165)
+		patch.position = Vector3(0,1.95,.12)
+		patch.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		guard_stun.append(0.0)
 		guard_hp.append(60)
 		guard_home.append(pos)
@@ -668,9 +830,11 @@ func present_record() -> void:
 			continue
 		clearance_time = 25
 		clearance_cooldown = 90
+		wanted.clear()
 		guard_memory.fill(0.0)
 		guard_windups.fill(0.0)
 		guard_strikes.fill(0.0)
+		sound.play_voice("res://assets/voices/police_cleared.wav")
 		say("Dispatch confirmed the erasure order. You have 25 seconds to cross.")
 		return
 	say("Move within eight metres of a conscious officer in clear view.")
@@ -679,6 +843,7 @@ func update_guards(delta: float) -> void:
 	clearance_time = maxf(0,clearance_time-delta)
 	clearance_cooldown = maxf(0,clearance_cooldown-delta)
 	attack_delay = maxf(0,attack_delay-delta)
+	var any_seen := false
 	for i in range(guards.size()):
 		if guard_hp[i] <= 0:
 			continue
@@ -697,19 +862,21 @@ func update_guards(delta: float) -> void:
 			animate_humanoid(guard,0.0)
 			guard.get_node("ArmR").rotation.x = -0.75
 			continue
-		var visible_target: bool = clearance_time <= 0 and not driving and state.stage >= 4 and Perception.detects(distance, (-guard.basis.z).dot(direction), quiet, guard_memory[i] > 0, weather) and guard_can_see(guard)
+		var visible_target: bool = clearance_time <= 0 and not driving and state.stage >= 4 and Perception.detects(distance - wanted.sight_bonus(), (-guard.basis.z).dot(direction), quiet, guard_memory[i] > 0, weather) and guard_can_see(guard)
 		if guard_windups[i] > 0.0:
 			guard_windups[i] = maxf(0.0, guard_windups[i] - delta)
 			if guard_windups[i] == 0.0 and distance <= 1.8 and visible_target:
 				health = maxf(0.0, health - 8.0)
 		if visible_target:
+			any_seen = true
 			if guard_memory[i] <= 0.0:
 				alert_squad(i)
+				wanted.escalate(12.0)
 			guard_last_seen[i] = player.position
 			guard_memory[i] = 5.0
 			guard.rotation.y = atan2(-direction.x,-direction.z)
 			if distance > 1.6:
-				guard.velocity += guard_steering(guard, Police.intercept(i,distance,direction,player.velocity)) * 2.4
+				guard.velocity += guard_steering(guard, Police.intercept(i,distance,direction,player.velocity)) * wanted.chase_speed()
 			elif guard_cooldowns[i] <= 0:
 				guard_windups[i] = 0.3
 				guard_cooldowns[i] = 1.8
@@ -729,6 +896,7 @@ func update_guards(delta: float) -> void:
 		animate_humanoid(guard, Vector2(guard.velocity.x,guard.velocity.z).length())
 		if guard_strikes[i] > 0.0:
 			guard.get_node("ArmR").rotation.x = 1.4 * sin(PI * guard_strikes[i] / 0.4)
+	wanted.tick(delta, any_seen, clearance_time > 0)
 func alert_squad(source: int) -> void:
 	# Share one location on contact. Searching allies cannot relay it.
 	for i in range(guards.size()):
@@ -788,6 +956,7 @@ func attack() -> void:
 	var unseen: bool = quiet and guard_memory[nearest] <= 0 and distance <= 2.0 and (-target.basis.z).dot(target.position.direction_to(player.position)) < -0.5
 	guard_hp[nearest] = 0 if unseen else maxi(0,guard_hp[nearest]-30)
 	if not unseen:
+		wanted.escalate(24.0)
 		guard_memory[nearest] = 5.0
 		guard_last_seen[nearest] = player.position
 	if guard_hp[nearest] == 0:
@@ -809,7 +978,7 @@ func buy_medkit() -> void:
 		say("Medkit purchased.")
 	else:
 		say("Medkits: $25 at garage, maximum five.")
-func make_actor(pos: Vector3, color: Color, vehicle: bool) -> CharacterBody3D:
+func make_actor(pos: Vector3, color: Color, vehicle: bool, v_idx: int = 0, real_override: String = "") -> CharacterBody3D:
 	var actor = CharacterBody3D.new()
 	add_child(actor)
 	actor.position = pos
@@ -821,41 +990,62 @@ func make_actor(pos: Vector3, color: Color, vehicle: bool) -> CharacterBody3D:
 	col.position.y = size.y/2
 	actor.add_child(col)
 	if vehicle:
+		CityProps.add_contact_shadow(actor, 1.32, 2.15)
+		var vspec := Vehicles.spec(v_idx)
 		var body := Node3D.new()
 		body.name = "VehicleBodyVisual"
+		body.scale = vspec.scale
 		actor.add_child(body)
-		var shell_scene := load("res://assets/models/sedan.glb") as PackedScene
-		if shell_scene != null:
-			var shell := shell_scene.instantiate() as Node3D
-			body.add_child(shell)
-			for part in shell.find_children("*", "MeshInstance3D", true, false):
-				if part.name.begins_with("Paint") or part.name.begins_with("Roof"):
-					part.add_to_group("body_paint")
-					part.material_override = paint_finish(color)
-				elif part.name.begins_with("Glass"):
-					var glass := StandardMaterial3D.new()
-					glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-					glass.albedo_color = Color(0.19,0.33,0.42,0.32)
-					glass.roughness = 0.14
-					part.material_override = glass
-			var cabin := preload("res://assets/models/cabin.glb").instantiate()
-			cabin.name = "Cabin"
-			body.add_child(cabin)
+		var real_names := ["car_suv_red", "car_coupe_cyber", "car_van_white", "car_police"]
+		var chosen_glb: String = real_override if not real_override.is_empty() else real_names[posmod(v_idx, real_names.size())]
+		var real_car := RealAssets.spawn(chosen_glb, 0.0, Vector3(1.98, 1.85, 3.95), PI, true, true)
+		if real_car != null:
+			real_car.name = "RealVehicle"
+			body.add_child(real_car)
+		if not vspec.use_glb:
+			Vehicles.build_van_shell(self, body, color)
 		else:
-			box(body,Vector3(0,0.65,0),Vector3(1.8,0.75,3.4),color)
-			box(body,Vector3(0,1.08,-0.95),Vector3(1.72,0.15,1.25),color)
-			box(body,Vector3(0,1.08,1.25),Vector3(1.72,0.15,0.75),color)
-			box(body,Vector3(0,1.35,0.15),Vector3(1.48,0.55,1.65),Color("354e60"))
-			box(body,Vector3(0,1.66,0.15),Vector3(1.48,0.10,1.48),color)
+			var shell_scene := load("res://assets/models/sedan.glb") as PackedScene
+			if shell_scene != null:
+				var shell := shell_scene.instantiate() as Node3D
+				body.add_child(shell)
+				shell.visible = real_car == null
+				for part in shell.find_children("*", "MeshInstance3D", true, false):
+					if part.name.begins_with("Paint") or part.name.begins_with("Roof"):
+						part.add_to_group("body_paint")
+						part.material_override = paint_finish(color)
+					elif part.name.begins_with("Glass"):
+						var glass := StandardMaterial3D.new()
+						glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+						glass.albedo_color = Color(0.14,0.24,0.32,0.44)
+						glass.roughness = 0.08
+						glass.metallic = 0.25
+						part.material_override = glass
+				var cabin := preload("res://assets/models/cabin.glb").instantiate()
+				cabin.name = "Cabin"
+				cabin.visible = real_car == null
+				body.add_child(cabin)
+		if real_car != null:
+			for part in body.get_children():
+				if part != real_car and part is MeshInstance3D:
+					part.visible = false
+		if vspec.siren:
+			Vehicles.attach_lightbar(self, body)
 		for side in [-1,1]:
-			box(body,Vector3(side*0.92,0.72,0.15),Vector3(0.04,0.12,0.25),Color("22262b"))
+			var h_node := box(body,Vector3(side*0.92,0.72,0.15),Vector3(0.04,0.12,0.25),Color("22262b"))
 			var mirror := box(body,Vector3(side*0.94,1.23,-0.55),Vector3(0.24,0.16,0.25),color)
 			mirror.add_to_group("body_paint")
 			mirror.material_override = paint_finish(color)
-			box(body,Vector3(side*0.71,1.32,0.15),Vector3(0.055,0.53,0.085),Color("22262b"))
+			var p_node := box(body,Vector3(side*0.71,1.32,0.15),Vector3(0.055,0.53,0.085),Color("22262b"))
+			if real_car != null:
+				h_node.visible = false
+				mirror.visible = false
+				p_node.visible = false
 		for end in [-1,1]:
-			box(body,Vector3(0,0.48,end*1.72),Vector3(1.72,0.18,0.12),Color("22262b"))
-		box(body,Vector3(0,0.73,-1.71),Vector3(0.65,0.24,0.05),Color("22262b"))
+			var b_node := box(body,Vector3(0,0.48,end*1.72),Vector3(1.72,0.18,0.12),Color("22262b"))
+			if real_car != null: b_node.visible = false
+		var gr := box(body,Vector3(0,0.73,-1.71),Vector3(0.65,0.24,0.05),Color("22262b"))
+		if real_car != null: gr.visible = false
 		for x in [-0.95,0.95]:
 			for z in [-1.1,1.1]:
 				var wheel = MeshInstance3D.new()
@@ -866,6 +1056,7 @@ func make_actor(pos: Vector3, color: Color, vehicle: bool) -> CharacterBody3D:
 				tire.radial_segments = 20
 				wheel.mesh = tire
 				wheel.material_override = material(Color("22262b"))
+				wheel.visible = real_car == null
 				var pivot := Node3D.new()
 				actor.add_child(pivot)
 				pivot.position = Vector3(x,0.35,z)
@@ -879,13 +1070,26 @@ func make_actor(pos: Vector3, color: Color, vehicle: bool) -> CharacterBody3D:
 				alloy.position.y = -signf(x) * 0.151
 				alloy.name = "Rim"
 		var lamps: Array[MeshInstance3D] = []
+		var head_mat := StandardMaterial3D.new()
+		head_mat.albedo_color = Color("fff6cf")
+		head_mat.emission_enabled = true
+		head_mat.emission = Color("ffeeb5")
+		head_mat.emission_energy_multiplier = 2.0
 		for x in [-0.62,0.62]:
-			box(body,Vector3(x,0.85,-1.71),Vector3(0.42,0.2,0.04),Color("f4e8b9"))
-			lamps.append(box(body,Vector3(x,0.80,1.73),Vector3(0.42,0.13,0.05),Color("a82930")))
+			var h_lamp := box(body,Vector3(x,0.85,-1.71),Vector3(0.42,0.2,0.04),Color("f4e8b9"))
+			h_lamp.material_override = head_mat
+			var t_lamp := box(body,Vector3(x,0.80,1.73),Vector3(0.42,0.13,0.05),Color("a82930"))
+			if real_car != null:
+				h_lamp.visible = false
+				t_lamp.visible = false
+			lamps.append(t_lamp)
 		actor.set_meta("lamps",lamps)
-		box(body,Vector3(0,0.69,1.73),Vector3(0.45,0.14,0.04),Color("d4e5e3"))
+		actor.set_meta("vehicle_index", v_idx)
+		var plate := box(body,Vector3(0,0.69,1.73),Vector3(0.45,0.14,0.04),Color("d4e5e3"))
+		if real_car != null: plate.visible = false
 	else:
-		build_humanoid(actor,color)
+		build_humanoid(actor,color, real_override if not real_override.is_empty() else "char_man")
+		CityProps.add_contact_shadow(actor, 0.42, 0.42)
 	return actor
 func key(code: Key) -> float:
 	return 1.0 if Input.is_physical_key_pressed(code) else 0.0
@@ -897,22 +1101,28 @@ func toggle_pause() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if paused else Input.MOUSE_MODE_CAPTURED
 func apply_graphics_quality() -> void:
 	sun.shadow_enabled = graphics_quality > 0
-	get_viewport().msaa_3d = Viewport.MSAA_2X if graphics_quality == 2 else Viewport.MSAA_DISABLED
+	get_viewport().msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][clampi(graphics_quality, 0, 3)]
 	camera.far = 290.0
-	sun.directional_shadow_max_distance = 65.0 if graphics_quality == 1 else 110.0
+	sun.directional_shadow_max_distance = [65.0, 75.0, 115.0, 165.0][clampi(graphics_quality, 0, 3)]
+	if world_environment != null:
+		world_environment.glow_enabled = graphics_quality >= 1
+		world_environment.glow_intensity = 0.45 if graphics_quality < 3 else 0.72
 	atmosphere.set_quality(graphics_quality)
 func cycle_graphics_quality() -> void:
-	graphics_quality = (graphics_quality + 1) % 3
+	graphics_quality = (graphics_quality + 1) % 4
 	prefs.quality = graphics_quality
 	prefs.persist()
 	apply_graphics_quality()
-	say("Graphics: " + ["Low", "Medium", "High"][graphics_quality])
+	say("Graphics: " + ["Low", "Medium", "High", "Ultra"][graphics_quality])
 func _physics_process(delta: float) -> void:
 	sound.speech.stream_paused = paused
+	if benchmark_active:
+		paused = false
+		pause_panel.hide()
 	fps_timer += delta
 	if fps_timer >= 0.5:
 		fps_timer = 0.0
-		fps_label.text = "%d FPS | %s | F2 quality · F11 fullscreen" % [Engine.get_frames_per_second(), ["Low", "Medium", "High"][graphics_quality]]
+		fps_label.text = "%d FPS | %s | F2 quality · F11 fullscreen" % [Engine.get_frames_per_second(), ["Low", "Medium", "High", "Ultra"][clampi(graphics_quality,0,3)]]
 	if paused or starting:
 		sound.engine(false, 0.0)
 		return
@@ -924,17 +1134,22 @@ func _physics_process(delta: float) -> void:
 	impact_cooldown = maxf(0,impact_cooldown-delta)
 	clock += delta
 	update_traffic(delta)
+	for v in traffic:
+		Vehicles.pulse_lightbar(v, clock, wanted.stars() > 0 or weather)
+	Vehicles.pulse_lightbar(car, clock, wanted.stars() > 0 or (driving and weather))
 	rescue.tick(self,delta)
+	emp.tick(delta)
 	update_guards(delta)
 	sim_elapsed += delta
 	while sim_elapsed >= CityClock.SHIFT:
 		sim_elapsed -= CityClock.SHIFT
 		city.tick(state.decision)
 		property.income(state)
-		if Aftermath.active(campaign,state,"vault"):
+		if Aftermath.active(campaign,state,"vault") or Aftermath.active(campaign,state,"tower"):
 			state.cash += 10
 	var active = car if driving else player
-	atmosphere.update_atmosphere(clock, weather, active.position, sun, world_environment)
+	night_amount = atmosphere.update_atmosphere(clock, weather, active.position, sun, world_environment)
+	CityProps.update_night_materials(night_amount, weather, graphics_quality, asphalt_mat, lamp_lights, car_headlights)
 	pad.poll()
 	if pad.movement != Vector2.ZERO or pad.look != Vector2.ZERO or pad.throttle != 0:
 		pad_active = true
@@ -950,10 +1165,13 @@ func _physics_process(delta: float) -> void:
 			sprint_exhausted = false
 		var throttle := clampf(key(KEY_W)-key(KEY_S)+pad.throttle,-1.0,1.0)
 		var brake := key(KEY_SPACE)>0 or (pad.held(JOY_BUTTON_B) and not pad.held(JOY_BUTTON_BACK))
+		var vspec := Vehicles.spec(vehicle_index)
 		var prior_speed := absf(speed)
-		speed = DriveModel.next_speed(speed, throttle, brake, weather, delta)
+		var next_v := DriveModel.next_speed(speed, throttle, brake, weather, delta)
+		speed = clampf(next_v, -7.0, Vehicles.effective_top_speed(vehicle_index, fuel))
+		fuel = Vehicles.drain_fuel(fuel, speed, delta)
 		steering_input = move_toward(steering_input, clampf(key(KEY_A)-key(KEY_D)-pad.movement.x,-1.0,1.0), delta*3.5)
-		car.rotation.y += DriveModel.turn_rate(speed, steering_input, weather)*delta
+		car.rotation.y += DriveModel.turn_rate(speed, steering_input, weather) * float(vspec.turn_mult) * delta
 		set_brakes(car,brake or absf(speed) < prior_speed and throttle != 0)
 		roll_wheels(car, speed, delta, steering_input)
 		update_vehicle_body(delta)
@@ -1087,9 +1305,13 @@ func _physics_process(delta: float) -> void:
 	hud.text += "\nO properties · P buy · U improve | %d/5 · $%d/shift" % [property.owned.size(),property.daily()]
 	health_bar.value = health
 	if not detailed_hud:
-		hud.text = "%s | %s\n%s\n$%d | Trust %d | %s\n%s\nTab journal · F1 controls · O properties · G talk" % ["FUTURE ECHO" if echo else "2045", district_name(active.position), objective_text(), state.cash, state.trust, "Driving %d km/h" % int(absf(speed)*3.6) if driving else "On foot", "Job objective %d/2" % (jobs.checkpoint + 1) if jobs.active >= 0 else "E interact · F vehicle"]
+		var lang: String = prefs.language
+		var d_label := Locale.text(lang, Locale.district_key(active.position))
+		var mode_label := (Locale.text(lang, "driving") + " %d km/h" % int(absf(speed)*3.6)) if driving else Locale.text(lang, "on_foot")
+		var year_label := Locale.text(lang, "year_echo") if echo else "2045"
+		hud.text = "%s | %s\n%s\n$%d | Trust %d | %s\n%s\n%s" % [year_label, d_label, objective_text(), state.cash, state.trust, mode_label, "Job objective %d/2" % (jobs.checkpoint + 1) if jobs.active >= 0 else Locale.text(lang, "interact_hint"), Locale.text(lang, "controls_bar")]
 	if driving:
-		hud.text += "\nZ camera · Hold X for rear view"
+		hud.text += "\nZ camera · Hold X rear · %s: %d%%" % [Locale.text(prefs.language, "fuel"), int(round(fuel))]
 	if driving and not parking_hint.is_empty():
 		hud.text += "\n" + parking_hint
 	if not driving:
@@ -1117,6 +1339,9 @@ func _physics_process(delta: float) -> void:
 		hud.text += "\n" + jobs.relay_hint()
 	if quiet and not driving:
 		hud.text = "QUIET  ·  " + hud.text
+	var wanted_str := wanted.badge()
+	if not wanted_str.is_empty():
+		hud.text = wanted_str + "  " + Locale.text(prefs.language, "wanted").to_upper() + "  ·  " + hud.text
 	hud.text = CityClock.display(clock) + "  ·  " + hud.text
 	message.position.y = 440 if detailed_hud else 205
 	message.text = notice if notice_time>0 else ""
@@ -1135,7 +1360,14 @@ func business_action() -> void:
 		say("Supplies purchased for $%d." % price if business.supply(state,discount) else "Need a workshop, $%d and free stock space." % price)
 	elif player.position.distance_to(CUSTOMER) < 4:
 		var bonus: bool = property.owned.has(0)
-		say("Delivery complete · $%d and trust." % (55 if bonus else 45) if business.deliver(state,city,bonus) else "No stock to deliver.")
+		var mesh_bonus: int = 10 if Aftermath.active(campaign,state,"mesh") else 0
+		var pay := (55 if bonus else 45) + mesh_bonus
+		if business.deliver(state,city,bonus):
+			if mesh_bonus > 0:
+				state.cash += mesh_bonus
+			say("Delivery complete · $%d and trust." % pay)
+		else:
+			say("No stock to deliver.")
 	else:
 		say("B: garage purchase / east depot supplies / Maya delivery.")
 func show_cinematic(title: String, dialogue: String, duration: float = 5.0) -> void:
@@ -1147,32 +1379,21 @@ func show_cinematic(title: String, dialogue: String, duration: float = 5.0) -> v
 		duration = maxf(duration,5.5)
 		cast_actor = Node3D.new()
 		add_child(cast_actor)
-		build_humanoid(cast_actor,Color("935932") if title.ends_with("ARJUN") else Color("237569"))
+		var cast_model := "char_arjun" if title.ends_with("ARJUN") else "char_maya"
+		build_humanoid(cast_actor,Color("935932") if title.ends_with("ARJUN") else Color("237569"), cast_model)
 		var head_mount := cast_actor.get_node("Torso/NeckPivot/Features") as Node3D
 		rounded_part(head_mount,Vector3(0,1.599,-.125),Vector3(.056,.008,.007),Color("612d2a"))
 		mouth = head_mount.get_child(-1)
-		if title.ends_with("MAYA"):
-			rounded_part(head_mount,Vector3(0,1.71,.125),Vector3(.16,.16,.17),Color("302326"))
-			for side in [-1,1]:
-				rounded_part(head_mount,Vector3(.101*side,1.646,.038),Vector3(.052,.132,.234),Color("302326"))
-		else:
-			for side in [-1,1]:
-				var frame := MeshInstance3D.new()
-				var ring := TorusMesh.new()
-				ring.inner_radius = .028
-				ring.outer_radius = .032
-				frame.mesh = ring
-				frame.material_override = material(Color("403934"))
-				head_mount.add_child(frame)
-				frame.position = Vector3(side*.044,1.663,-.133)
-				frame.rotation.x = PI*.5
-			box(head_mount,Vector3(0,1.668,-.134),Vector3(.032,.004,.004),Color("403934"))
+		mouth.visible = not cast_actor.has_node("RealModel")
 		cast_actor.position = locations[0 if title.ends_with("ARJUN") else 2]
 		if cast_actor.position.distance_to(player.position) < 1.3:
 			cast_actor.position = player.position + Vector3.FORWARD.rotated(Vector3.UP,yaw)*1.55
 		cast_actor.rotation.y = atan2(cast_actor.position.x-player.position.x,cast_actor.position.z-player.position.z)
-	var ending_index := ["The Architect","The Liberator","The Emperor","The Ordinary Life"].find(title)
-	rig.shot = 2 + ending_index if ending_index >= 0 else (1 if state.stage == 5 else 0)
+		for m in markers:
+			m.hide()
+		campaign_marker.hide()
+	var ending_index := ["The Architect","The Liberator","The Emperor","The Ordinary Life","The New Civilization","The Collapse","The Forgotten"].find(title)
+	rig.shot = 2 + (ending_index % 4) if ending_index >= 0 else (1 if state.stage == 5 else 0)
 	cinematic_duration = duration
 	cinematic_time = duration
 	cinematic_caption.text = title + "\n" + dialogue + ("\n[B dismiss · D-pad ← / → choose]" if pad_active and briefing else ("\n[B dismiss]" if pad_active else "\n[Enter to dismiss]"))
@@ -1184,6 +1405,9 @@ func say(text: String) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if journal.visible:
 		journal.navigate(event)
+		return
+	if phone.visible:
+		phone.navigate(event)
 		return
 	if prefs.visible:
 		if event.is_action_pressed("ui_cancel"):
@@ -1221,6 +1445,9 @@ func handle_action(code: Key) -> void:
 		KEY_F7:
 			if not uplink.linked: rescue.toggle(self)
 		KEY_TAB: open_journal()
+		KEY_QUOTELEFT: open_phone()
+		KEY_X:
+			if not driving: emp.trigger(self)
 		KEY_ENTER:
 			cinematic_time = 0.0
 			cinematic_panel.hide()
@@ -1236,13 +1463,24 @@ func handle_action(code: Key) -> void:
 		KEY_U: say(property.interact((car if driving else player).position,state,true))
 		KEY_P: say(property.interact((car if driving else player).position,state))
 		KEY_K:
-			say(jobs.interact((car if driving else player).position,state,15 if Aftermath.active(campaign,state,"press") else 0, echo))
+			var before_step: int = jobs.checkpoint
+			var before_done: int = jobs.completed
+			var before_active: int = jobs.active
+			var job_msg: String = jobs.interact((car if driving else player).position,state,15 if Aftermath.active(campaign,state,"press") else 0, echo)
+			say(job_msg)
+			if jobs.completed > before_done:
+				sound.play_voice("res://assets/voices/job_complete.wav")
+			elif jobs.active == DistrictJobs.RELAY and before_active != DistrictJobs.RELAY:
+				sound.play_voice("res://assets/voices/job_manifest_start.wav")
+			elif jobs.active == DistrictJobs.RELAY and jobs.checkpoint == 1 and before_step == 0:
+				sound.play_voice("res://assets/voices/job_manifest_scan.wav")
 			refresh_job_markers()
 		KEY_V: venue_action()
 		KEY_F1: detailed_hud = not detailed_hud
 		KEY_F2: cycle_graphics_quality()
 		KEY_F3: customize_car()
 		KEY_F4: customize_outfit()
+		KEY_F5: cycle_vehicle()
 		KEY_M: sound.toggle_mute()
 		KEY_C: counter()
 		KEY_N:
@@ -1294,7 +1532,7 @@ func resolve_car_contact(impact_speed: float) -> void:
 	speed = DriveModel.retained_speed(speed,strongest)
 	if impact_cooldown <= 0.0 and impact_speed * strongest > 8.0:
 		sound.play_effect("impact")
-		health = maxf(0,health-DriveModel.collision_damage(impact_speed,strongest))
+		health = maxf(0,health-DriveModel.collision_damage(impact_speed,strongest)*float(Vehicles.spec(vehicle_index).damage_mult))
 		impact_cooldown = 1.0
 
 func clear_vehicle_path(point: Vector3) -> bool:
@@ -1375,6 +1613,7 @@ func interact() -> void:
 			var before: int = campaign.step
 			say(campaign.investigate(car.position if driving else player.position,echo,driving,speed,state))
 			if campaign.step != before:
+				sound.play_operation(campaign.last_op_id)
 				update_world()
 				checkpoint()
 		elif not driving and player.position.distance_to(campaign.target()) < 4:
@@ -1397,16 +1636,20 @@ func interact() -> void:
 			say("Arjun: Your identity was erased. Find the record near the east depot.")
 		1:
 			state.advance("found_record")
+			sound.play_voice("res://assets/voices/open_record.wav")
 			say("Record recovered. AION authorized your disappearance.")
 		2:
 			show_cinematic("THE AWAKENING — MAYA", "Arjun needs funding. Your choice could change the district.")
 			state.advance("met_maya")
 			state.cash += 100
 			say("Maya: Arjun needs funding. Your choice could change the district.")
-		3: say("1: Community garage | 2: Corporate redevelopment · T compare")
+		3:
+			sound.play_voice("res://assets/voices/open_choice.wav")
+			say("1: Community garage | 2: Corporate redevelopment · T compare")
 		4:
 			state.advance("viewed_future")
 			echo = true
+			sound.play_voice("res://assets/voices/open_future.wav")
 			say("2065: Your decision changed this district. Press Y to toggle the future view.")
 	update_world()
 	if previous_stage != state.stage:
@@ -1527,7 +1770,7 @@ func write_slot(path: String) -> bool:
 	if f == null:
 		say("Save failed.")
 		return false
-	f.store_string(JSON.stringify({"version":5,"clearance_time":clearance_time,"clearance_cooldown":clearance_cooldown,"rescue_charge":rescue.cooldown,"encounter":Encounter.capture(self),"city_time":clock,"signals":intersection_clock,"traffic":RoadLoop.snapshot(traffic,traffic_index,traffic_speed),"walkers":CityClock.snapshot(pedestrians),"paint_index":paint_index,"outfit_index":outfit_index,"properties":property.owned,"improvements":property.upgraded,"elapsed":minf(sim_elapsed,29.9999),"district_jobs":jobs.snapshot(),"medkits":medkits,"guard_hp":guard_hp,"health":health,"business":business.snapshot(),"operation_step":campaign.step,"campaign":campaign.choices,"story":state.snapshot(),"city":city.snapshot(),"weather":weather,"echo":echo,"player_pos":[(car.position if driving else player.position).x,(car.position if driving else player.position).y,(car.position if driving else player.position).z],"was_driving":driving,"car_pos":[car.position.x,car.position.y,car.position.z],"car_yaw":car.rotation.y,"view_yaw":yaw,"view_pitch":pitch,"chase":rig.mode}))
+	f.store_string(JSON.stringify({"version":5,"fuel":fuel,"vehicle_index":vehicle_index,"wanted":wanted.snapshot(),"clearance_time":clearance_time,"clearance_cooldown":clearance_cooldown,"rescue_charge":rescue.cooldown,"encounter":Encounter.capture(self),"city_time":clock,"signals":intersection_clock,"traffic":RoadLoop.snapshot(traffic,traffic_index,traffic_speed),"walkers":CityClock.snapshot(pedestrians),"paint_index":paint_index,"outfit_index":outfit_index,"properties":property.owned,"improvements":property.upgraded,"elapsed":minf(sim_elapsed,29.9999),"district_jobs":jobs.snapshot(),"medkits":medkits,"guard_hp":guard_hp,"health":health,"business":business.snapshot(),"operation_step":campaign.step,"campaign":campaign.choices,"story":state.snapshot(),"city":city.snapshot(),"weather":weather,"echo":echo,"player_pos":[(car.position if driving else player.position).x,(car.position if driving else player.position).y,(car.position if driving else player.position).z],"was_driving":driving,"car_pos":[car.position.x,car.position.y,car.position.z],"car_yaw":car.rotation.y,"view_yaw":yaw,"view_pitch":pitch,"chase":rig.mode}))
 	f.flush()
 	var write_error = f.get_error()
 	f.close()
@@ -1653,6 +1896,13 @@ func restore_snapshot(data: Variant) -> bool:
 	var saved_outfit = data.get("outfit_index",0)
 	outfit_index = clampi(int(saved_outfit),0,OUTFITS.size()-1) if (saved_outfit is int or saved_outfit is float) and is_finite(float(saved_outfit)) else 0
 	apply_outfit()
+	vehicle_index = Vehicles.clamp_index(data.get("vehicle_index",0))
+	var saved_fuel = data.get("fuel", 100.0)
+	fuel = clampf(float(saved_fuel), 0.0, 100.0) if (saved_fuel is int or saved_fuel is float) and is_finite(float(saved_fuel)) else 100.0
+	rebuild_player_car()
+	wanted.clear()
+	if data.has("wanted"):
+		wanted.restore(data.wanted)
 	city = next_city
 	weather = data.get("weather",false) == true
 	echo = data.get("echo",false) == true and state.stage == 5
@@ -1733,12 +1983,21 @@ func rounded_part(parent: Node3D, pos: Vector3, dimensions: Vector3, color: Colo
 	instance.position = pos
 	instance.scale = dimensions
 
-func build_humanoid(actor: Node3D, color: Color) -> void:
+func build_humanoid(actor: Node3D, color: Color, real_model: String = "") -> void:
+	var has_real := false
+	if not real_model.is_empty():
+		var char_h := 1.68 if real_model == "char_maya" else (1.80 if real_model == "char_police" else 1.76)
+		var spawned := RealAssets.spawn(real_model, char_h, Vector3.ZERO, PI, true)
+		if spawned != null:
+			spawned.name = "RealModel"
+			actor.add_child(spawned)
+			has_real = true
 	var character_scene := load("res://assets/models/field_actor.glb") as PackedScene
 	if character_scene != null:
 		var character := character_scene.instantiate() as Node3D
 		actor.add_child(character)
 		character.name = "Torso"
+		character.visible = not has_real
 		var head := character.find_child("Head*",true,false) as Node3D
 		var neck := Node3D.new()
 		neck.name = "NeckPivot"
@@ -1761,6 +2020,7 @@ func build_humanoid(actor: Node3D, color: Color) -> void:
 	for side in [-1,1]:
 		var leg = Node3D.new()
 		leg.name = "LegL" if side < 0 else "LegR"
+		leg.visible = not has_real
 		actor.add_child(leg)
 		leg.position = Vector3(side*0.13,0.87,0)
 		rounded_part(leg,Vector3(0,-0.17,0),Vector3(0.21,0.47,0.23),Color("344352"))
@@ -1777,6 +2037,7 @@ func build_humanoid(actor: Node3D, color: Color) -> void:
 		box(ankle,Vector3(0,-.087,-.05),Vector3(.176,.044,.293),Color("181f23"))
 		var arm = Node3D.new()
 		arm.name = "ArmL" if side < 0 else "ArmR"
+		arm.visible = not has_real
 		actor.add_child(arm)
 		arm.position = Vector3(side*0.33,1.42,0)
 		rounded_part(arm,Vector3(0,-0.13,0),Vector3(0.17,0.36,0.18),color)
@@ -1794,6 +2055,11 @@ func animate_humanoid(actor: Node3D, pace: float) -> void:
 	var amount := clampf(pace/3.5,0.0,1.0)
 	phase = fposmod(phase + get_physics_process_delta_time() * (4.0 + minf(pace,7.0)*1.3),TAU)
 	actor.set_meta("stride_phase",phase)
+	var real_visual := actor.get_node_or_null("RealModel") as Node3D
+	if real_visual != null:
+		real_visual.position.y = 0.045 * absf(sin(phase)) * amount + 0.008 * sin(phase * 0.5)
+		real_visual.rotation.z = 0.045 * sin(phase) * amount
+		real_visual.rotation.x = -0.06 * amount
 	var torso := actor.get_node_or_null("Torso") as Node3D
 	if torso:
 		torso.position.y = .012*absf(sin(phase))*amount+.004*sin(phase*.45)
@@ -1826,11 +2092,11 @@ func build_job_markers() -> void:
 		var marker = Node3D.new()
 		add_child(marker)
 		marker.position = job.start
-		box(marker,Vector3(0,1.2,0),Vector3(0.5,2.4,0.5),Color("a778e8"))
+		CityProps.make_beacon(marker, Color("a778e8"), 2.5)
 		job_markers.append(marker)
 	job_target = Node3D.new()
 	add_child(job_target)
-	box(job_target,Vector3(0,1.2,0),Vector3(0.5,2.4,0.5),Color("ff8735"))
+	CityProps.make_beacon(job_target, Color("ff8735"), 2.8)
 	refresh_job_markers()
 func refresh_job_markers() -> void:
 	for marker in job_markers:
@@ -1917,6 +2183,25 @@ func customize_outfit() -> void:
 	apply_outfit()
 	say("Outfit changed.")
 
+func cycle_vehicle() -> void:
+	if driving or player.position.distance_to(GARAGE) > 6.0 or player.position.distance_to(car.position) > 9.0:
+		say("Park near Arjun's garage and stand beside your car to switch vehicles (F5).")
+		return
+	vehicle_index = (vehicle_index + 1) % Vehicles.MODELS.size()
+	fuel = 100.0
+	rebuild_player_car()
+	say("Vehicle: %s (tank filled)" % Vehicles.spec(vehicle_index).name)
+
+func rebuild_player_car() -> void:
+	if not is_instance_valid(car) or car.get_meta("vehicle_index", -1) == vehicle_index:
+		return
+	var pos := car.position
+	var rot := car.rotation
+	car.queue_free()
+	car = make_actor(pos, PAINTS[paint_index], true, vehicle_index)
+	car.rotation = rot
+	car_headlights = CityProps.attach_headlights(car)
+
 func apply_outfit() -> void:
 	for part in get_tree().get_nodes_in_group("outfit_parts"):
 		if part is MeshInstance3D and player.is_ancestor_of(part):
@@ -1924,7 +2209,7 @@ func apply_outfit() -> void:
 
 func objective_text() -> String:
 	if state.stage < 5:
-		return objectives[state.stage]
+		return Locale.text(prefs.language, "obj_%d" % state.stage)
 	if campaign.complete():
 		if Aftermath.stage(campaign,state) != 2:
 			return Aftermath.prompt(campaign,state)
@@ -1955,8 +2240,11 @@ func paint_finish(tint: Color) -> StandardMaterial3D:
 	if not paint_cache.has(tint):
 		var finish := StandardMaterial3D.new()
 		finish.albedo_color = tint
-		finish.metallic = 0.4
-		finish.roughness = 0.24
+		finish.metallic = 0.58
+		finish.roughness = 0.18
+		finish.clearcoat_enabled = true
+		finish.clearcoat = 0.72
+		finish.clearcoat_roughness = 0.12
 		paint_cache[tint] = finish
 	return paint_cache[tint]
 
@@ -2056,7 +2344,7 @@ func recover_party(defeated_player: bool) -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_node_ready():
-		if "--benchmark" in OS.get_cmdline_user_args():
+		if benchmark_active or "--benchmark" in OS.get_cmdline_user_args():
 			return
 		if journal.visible:
 			journal_from_pause = true
@@ -2073,6 +2361,12 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 func plant_tree(x: float, z: float) -> void:
+	var pine := RealAssets.spawn("tree_pine", 5.6 + 0.8 * sin(x * z), Vector3.ZERO, x + z, false)
+	if pine != null:
+		pine.position = Vector3(x, 0, z)
+		pine.add_to_group("lindens")
+		add_child(pine)
+		return
 	var tree := preload("res://assets/models/linden.glb").instantiate() as Node3D
 	add_child(tree)
 	tree.position = Vector3(x,0,z)
@@ -2085,10 +2379,13 @@ func dismiss_cast() -> void:
 	if is_instance_valid(cast_actor):
 		cast_actor.queue_free()
 		cast_actor = null
+	for i in range(markers.size()):
+		markers[i].visible = i == state.stage
+	campaign_marker.visible = state.stage == 5 and Aftermath.stage(campaign,state) != 2
 
 func frame_conversation(progress: float) -> void:
 	animate_humanoid(cast_actor,0)
-	var samples: Array = preload("res://game/voice_curve.gd").ENVELOPE.get(sound.speech.stream.resource_path,[])
+	var samples: Array = preload("res://game/voice_curve.gd").ENVELOPE.get(sound.speech.stream.resource_path,[]) if sound.speech.stream != null else []
 	var frame := int(sound.speech.get_playback_position()*24)
 	mouth.scale.y = .007 + (.016*float(samples[frame]) if sound.speech.playing and frame < samples.size() else 0.0)
 	var gesture := sin(PI*clampf((progress-.12)/.65,0,1))
@@ -2112,6 +2409,22 @@ func frame_conversation(progress: float) -> void:
 		camera.fov = 52
 
 func style_resident(npc: Node3D, index: int) -> void:
+	var resident_models := ["char_man", "char_maya", "char_shopkeeper", "char_arjun"]
+	var old_model := npc.get_node_or_null("RealModel")
+	if old_model != null:
+		old_model.queue_free()
+	var pick_model: String = resident_models[posmod(index, resident_models.size())]
+	var char_h := 1.66 + 0.03 * ((index * 3) % 5)
+	var real_npc := RealAssets.spawn(pick_model, char_h, Vector3.ZERO, PI, false)
+	if real_npc != null:
+		real_npc.name = "RealModel"
+		npc.add_child(real_npc)
+		var torso := npc.get_node_or_null("Torso") as Node3D
+		if torso: torso.visible = false
+		for side in ["LegL","LegR","ArmL","ArmR"]:
+			var limb := npc.get_node_or_null(side) as Node3D
+			if limb: limb.visible = false
+		return
 	var features := npc.get_node("Torso/NeckPivot/Features") as Node3D
 	var width := .92 + .04*(index%5)
 	var height := .94 + .03*((index*3)%5)

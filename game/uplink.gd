@@ -1,9 +1,15 @@
 extends Control
-# Direct connection for a trusted peer. The host alone simulates the drone.
+# LAN/direct ENet co-op with version check, optional 6-char room code, and host approval.
+const GAME_VERSION := "1.0.0"
+
 var game
 var host := false
 var linked := false
 var approved := false
+var require_code := false
+var room_code := ""
+var client_code := ""
+var handshake_ok := false
 var prompt: Label
 var waiting := 0.0
 
@@ -11,11 +17,12 @@ func admit() -> void:
 	if not host or partner == 0 or approved: return
 	approved = true
 	require_release = true
-	prompt.text = "Pilot approved   ·   F10 disconnect"
+	prompt.text = "Pilot approved   ·   Code %s   ·   F10 disconnect" % room_code
 
 func eject() -> void:
 	if not host or partner == 0: return
 	approved = false
+	handshake_ok = false
 	release_pilot()
 	multiplayer.multiplayer_peer.disconnect_peer(partner)
 	partner = 0
@@ -30,9 +37,12 @@ var status := "Connecting..."
 var require_release := false
 var previous_manual := false
 
-func launch(world, address: String) -> Error:
+func launch(world, address: String, expected_code: String = "", enforce_code: bool = false) -> Error:
 	if game != null: return ERR_ALREADY_IN_USE
 	host = address.is_empty()
+	require_code = host and enforce_code
+	room_code = (expected_code.strip_edges().to_upper() if not expected_code.is_empty() else preload("res://game/lan_discovery.gd").make_room_code()) if host else ""
+	client_code = expected_code.strip_edges().to_upper() if not host else ""
 	var peer := ENetMultiplayerPeer.new()
 	var err := peer.create_server(27845,1) if host else peer.create_client(address,27845)
 	if err != OK:
@@ -42,8 +52,8 @@ func launch(world, address: String) -> Error:
 	if host:
 		get_parent().add_child(prompt)
 		prompt.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-		prompt.position = Vector2(384,64)
-		prompt.add_theme_font_size_override("font_size",20)
+		prompt.position = Vector2(340,64)
+		prompt.add_theme_font_size_override("font_size",19)
 		prompt.add_theme_constant_override("outline_size",7)
 		prompt.hide()
 	else:
@@ -53,14 +63,18 @@ func launch(world, address: String) -> Error:
 		partner = id
 		if host:
 			approved = false
+			handshake_ok = not require_code
 			waiting = 30.0
-			prompt.text = "Pilot request   ·   F8 accept   ·   F10 reject"
-			prompt.show()
+			if handshake_ok:
+				prompt.text = "Pilot request   ·   Room %s   ·   F8 accept   ·   F10 reject" % room_code
+				prompt.show()
 		else:
-			status = "Waiting for host approval")
+			status = "Verifying room & version..."
+			hello.rpc_id(1, GAME_VERSION, client_code))
 	multiplayer.peer_disconnected.connect(func(_id):
 		if partner != _id: return
 		approved = false
+		handshake_ok = false
 		prompt.hide()
 		partner = 0
 		release_pilot()
@@ -75,6 +89,27 @@ func launch(world, address: String) -> Error:
 		if not game.sound.muted: game.sound.toggle_mute()
 		game.set_process_unhandled_input(false)
 	return OK
+
+@rpc("any_peer", "call_remote", "reliable")
+func hello(version: String, code: String) -> void:
+	if not host or partner == 0 or multiplayer.get_remote_sender_id() != partner:
+		return
+	if version != GAME_VERSION:
+		reject_notice.rpc_id(partner, "Version mismatch (host %s)" % GAME_VERSION)
+		eject()
+		return
+	if require_code and code.strip_edges().to_upper() != room_code:
+		reject_notice.rpc_id(partner, "Invalid room code")
+		eject()
+		return
+	handshake_ok = true
+	prompt.text = "Pilot request   ·   Room %s   ·   F8 accept   ·   F10 reject" % room_code
+	prompt.show()
+
+@rpc("authority", "call_remote", "reliable")
+func reject_notice(reason: String) -> void:
+	if not host:
+		status = reason + " · Esc to exit"
 
 func release_pilot() -> void:
 	if host and linked:
@@ -154,9 +189,9 @@ func _draw() -> void:
 	var font := ThemeDB.fallback_font
 	var c := size/2
 	draw_rect(Rect2(Vector2.ZERO,size),Color("081827"))
-	draw_string(font,Vector2(42,54),"MERIDIAN   /   RESCUE PILOT",0,-1,25,Color("62e3da"))
+	draw_string(font,Vector2(42,54),"MERIDIAN   /   RESCUE PILOT   ·   v%s" % GAME_VERSION,0,-1,25,Color("62e3da"))
 	if telemetry.is_empty() or age > 2:
-		draw_string(font,c-Vector2(120,0),status if telemetry.is_empty() else "Signal lost",0,-1,22)
+		draw_string(font,c-Vector2(150,0),status if telemetry.is_empty() else "Signal lost",0,-1,22)
 		return
 	for radius in [64,128,192,256]:
 		draw_arc(c,radius,0,TAU,100,Color("285261"),2,true)

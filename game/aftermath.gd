@@ -12,7 +12,16 @@ const PROJECTS = {
 		"The payroll is live again. Your administration fee is $10 per district shift.",Color("ed9568")],
 	"The Ordinary Life": ["tools","Borrowed Time",Vector3(-12,0,-5),Vector3(0,0,65),
 		"The garage closed when the last mechanic retired. Find her tools at the market.",
-		"The apprentices reopen the garage. They repaint your car free of charge.",Color("ffd474")]
+		"The apprentices reopen the garage. They repaint your car free of charge.",Color("ffd474")],
+	"The New Civilization": ["mesh","Open Signal",Vector3(0,0,-58),Vector3(49,0,-12),
+		"A regional relay dropped offline in 2065. The north park terminal holds the schematic.",
+		"Neighborhood engineers restore the relay mesh. Workshop deliveries earn an extra $10.",Color("5ee8ff")],
+	"The Collapse": ["tower","Last Lantern",Vector3(22,0,-34),Vector3(0,0,65),
+		"The depot signal tower lost sync. The market retains a manual timing crystal.",
+		"Crews relight the corridor. District shifts generate an extra $10 in trade.",Color("ff7e5f")],
+	"The Forgotten": ["journal","Quiet Ink",Vector3(-49,0,-12),Vector3(49,0,-12),
+		"One unsigned notebook survived at the cafe. The archive still has the vault key.",
+		"The notebook is returned quietly. The clinic now treats you free of charge.",Color("b9c2d6")]
 }
 
 static func stage(campaign, state) -> int:

@@ -5,7 +5,8 @@ func _initialize() -> void:
 	run.call_deferred()
 
 func run() -> void:
-	for path in ["000000","111101","111111","111110"]:
+	var paths := ["0000000", "0000010", "1111010", "0000001", "1111111", "1111101", "1111100"]
+	for path in paths:
 		var game = preload("res://game/main.tscn").instantiate()
 		game.save_path = "user://aftermath_%d.json" % OS.get_process_id()
 		root.add_child(game)
@@ -39,8 +40,8 @@ func run() -> void:
 		game.interact()
 		assert(game.state.trust == 5 and game.city.rumors.size() == 1)
 		match data[0]:
-			"grid":
-				game.player.position = data[2]
+			"grid", "journal":
+				game.player.position = game.VENUES[0].pos
 				game.health = 10
 				game.venue_action()
 				assert(game.health == 100)
@@ -53,7 +54,7 @@ func run() -> void:
 					game._unhandled_input(key)
 					game.player.position = game.jobs.target()
 				assert(game.state.cash == 60)
-			"vault":
+			"vault", "tower":
 				game.sim_elapsed = 29.99
 				game._physics_process(0.02)
 				assert(game.state.cash == 10)
@@ -62,9 +63,15 @@ func run() -> void:
 				game.car.position = game.GARAGE + Vector3.RIGHT*3
 				game.customize_car()
 				assert(game.paint_index == 1 and game.state.cash == 0)
+			"mesh":
+				game.business.owned = true
+				game.business.stock = 1
+				game.player.position = game.CUSTOMER
+				game.business_action()
+				assert(game.state.cash == 55)
 		for suffix in [".auto",".auto.bak"]:
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(game.save_path+suffix))
 		game.queue_free()
 		await process_frame
-	print("All four aftermath missions and benefits passed")
+	print("All seven aftermath missions and benefits passed")
 	quit()

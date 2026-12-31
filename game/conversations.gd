@@ -17,10 +17,15 @@ const NEWS = {
 	"Central control":"One person kept the only ORIGIN key.",
 	"Public archive":"The archive opened its doors to everyone.",
 	"Private empire":"The archive started charging us to see our own records.",
+	"Preserve living memory":"Every family got a living copy of the city's memory.",
+	"Seal the ledger":"The beacon closed the old archive for good.",
 	"Night Shift":"The clinic kept its lights on all night.",
 	"Paper Trail":"The cafe posted a paper copy of the lost register.",
 	"The Missing Account":"People finally got their missing wages.",
-	"Borrowed Time":"The apprentices reopened the garage."
+	"Borrowed Time":"The apprentices reopened the garage.",
+	"Open Signal":"The relay mesh came back online across north park.",
+	"Last Lantern":"Repair crews relit the dark depot corridor.",
+	"Quiet Ink":"Someone quietly returned the missing notebook to the archive."
 }
 
 static func words(person: Dictionary, offset: int) -> String:

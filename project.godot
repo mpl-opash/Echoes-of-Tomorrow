@@ -1,6 +1,6 @@
 config_version=5
 [application]
-config/version="0.74"
+config/version="1.0.0"
 config/name="Echoes of Tomorrow - The Awakening"
 run/main_scene="res://game/main.tscn"
 [display]

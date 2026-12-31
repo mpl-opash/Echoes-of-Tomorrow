@@ -1,4 +1,5 @@
 extends SceneTree
+
 func _initialize() -> void:
 	run.call_deferred()
 
@@ -9,13 +10,15 @@ func run() -> void:
 	game.open_settings()
 	var panel = game.prefs
 	assert(panel.visible and not game.title_panel.visible)
-	panel.rows.get_child(1).item_selected.emit(2)
+	panel.rows.get_child(1).item_selected.emit(3) # Ultra preset
 	panel.rows.get_child(3).value = 150
 	panel.rows.get_child(5).value = 0
 	panel.rows.get_child(6).button_pressed = false
 	panel.rows.get_child(7).button_pressed = true
 	panel.rows.get_child(8).button_pressed = true
-	assert(game.graphics_quality == 2 and AudioServer.is_bus_mute(0))
+	assert(game.graphics_quality == 3 and AudioServer.is_bus_mute(0))
+	panel.rows.get_child(9).item_selected.emit(1) # Hindi
+	assert(game.prefs.language == "hi")
 	panel.close()
 	assert(game.title_panel.visible)
 	game.start_game()
@@ -27,17 +30,18 @@ func run() -> void:
 	copy.path = panel.path
 	root.add_child(copy)
 	assert(copy.invert and copy.reduced_motion and not copy.follow_car)
-	assert(copy.volume == 0 and copy.sensitivity == 150 and copy.quality == 2)
+	assert(copy.volume == 0 and copy.sensitivity == 150 and copy.quality == 3 and copy.language == "hi")
 	var config := ConfigFile.new()
 	config.set_value("settings","quality",99)
 	config.set_value("settings","sensitivity","bad")
 	config.set_value("settings","volume",-200)
+	config.set_value("settings","language","xx")
 	config.save(copy.path)
 	copy.load_values()
-	assert(copy.quality == 2 and copy.sensitivity == 150 and copy.volume == 0)
+	assert(copy.quality == 3 and copy.sensitivity == 150 and copy.volume == 0 and copy.language == "en")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(panel.path))
 	copy.queue_free()
 	game.queue_free()
 	await process_frame
-	print("Settings menu and saved preferences passed")
+	print("Settings menu, Ultra preset, language and saved preferences passed")
 	quit()

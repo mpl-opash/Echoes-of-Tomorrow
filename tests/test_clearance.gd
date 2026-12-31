@@ -30,16 +30,24 @@ func run() -> void:
 	assert(game.clearance_time == 0)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(game.save_path))
 	var i := 0
+	var extra_endings := {"The New Civilization":"legacy_new_civ.wav","The Collapse":"legacy_collapse.wav","The Forgotten":"legacy_forgotten.wav"}
+	var extra_steps := {"Open Signal":["legacy_new_civ_0.wav","legacy_new_civ_1.wav"],"Last Lantern":["legacy_collapse_0.wav","legacy_collapse_1.wav"],"Quiet Ink":["legacy_forgotten_0.wav","legacy_forgotten_1.wav"]}
 	for title in game.Aftermath.PROJECTS:
 		game.show_cinematic(title,"",10)
-		assert(game.rig.shot == i+2)
-		assert(game.cinematic_duration >= 11.5 and game.sound.speech.stream.resource_path.ends_with("legacy%d.wav" % i))
+		assert(game.rig.shot == (i%4)+2)
+		if i < 4:
+			assert(game.cinematic_duration >= 11.5 and game.sound.speech.stream.resource_path.ends_with("legacy%d.wav" % i))
+		else:
+			assert(game.sound.speech.stream != null and game.sound.speech.stream.resource_path.ends_with(extra_endings[title]))
 		var project = game.Aftermath.PROJECTS[title]
 		for j in 2:
 			game.show_cinematic(project[1],project[4+j],9)
-			assert(game.sound.speech.stream.resource_path.ends_with("legacy%d.wav" % (4+i*2+j)))
+			if i < 4:
+				assert(game.sound.speech.stream.resource_path.ends_with("legacy%d.wav" % (4+i*2+j)))
+			else:
+				assert(game.sound.speech.stream != null and game.sound.speech.stream.resource_path.ends_with(extra_steps[project[1]][j]))
 		i += 1
 	game.queue_free()
 	await create_timer(.25).timeout
-	print("Evidence clearance and all 12 legacy recordings passed")
+	print("Evidence clearance and all 21 legacy recordings passed")
 	quit()

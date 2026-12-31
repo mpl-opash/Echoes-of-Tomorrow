@@ -1,5 +1,5 @@
 extends Node
-# Original synthesized placeholder sounds; no third-party recordings.
+# Original synthesized sounds + OpenAI Sound clips (v0.72/v0.74) + local Windows SAPI TTS clips (v1.0).
 var speech := AudioStreamPlayer.new()
 var motor: AudioStreamPlayer
 var ambient: AudioStreamPlayer
@@ -7,6 +7,18 @@ var rain: AudioStreamPlayer
 var music: AudioStreamPlayer
 var effects: Dictionary = {}
 var muted := false
+
+const EXTRA_LEGACY := {
+	"The New Civilization": "res://assets/voices/legacy_new_civ.wav",
+	"The Collapse": "res://assets/voices/legacy_collapse.wav",
+	"The Forgotten": "res://assets/voices/legacy_forgotten.wav"
+}
+const EXTRA_LEGACY_STEPS := {
+	"Open Signal": ["res://assets/voices/legacy_new_civ_0.wav", "res://assets/voices/legacy_new_civ_1.wav"],
+	"Last Lantern": ["res://assets/voices/legacy_collapse_0.wav", "res://assets/voices/legacy_collapse_1.wav"],
+	"Quiet Ink": ["res://assets/voices/legacy_forgotten_0.wav", "res://assets/voices/legacy_forgotten_1.wav"]
+}
+
 func _ready() -> void:
 	add_child(speech)
 	ambient = AudioStreamPlayer.new()
@@ -47,12 +59,14 @@ func _ready() -> void:
 	rain_loop.loop_end = int(rain_loop.get_length()*rain_loop.mix_rate)
 	rain.stream = rain_loop
 	rain.volume_db = -20
+
 func set_rain(active: bool) -> void:
 	if DisplayServer.get_name() == "headless": return
 	if active and not muted:
 		if not rain.playing: rain.play()
 	elif rain.playing:
 		rain.stop()
+
 func tone(seconds: float, hz: float, looping: bool) -> AudioStreamWAV:
 	var stream = AudioStreamWAV.new()
 	stream.format = AudioStreamWAV.FORMAT_16_BITS
@@ -70,6 +84,7 @@ func tone(seconds: float, hz: float, looping: bool) -> AudioStreamWAV:
 		stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
 		stream.loop_end = count
 	return stream
+
 func engine(active: bool, speed: float) -> void:
 	if DisplayServer.get_name() == "headless": return
 	if not active or muted:
@@ -77,9 +92,11 @@ func engine(active: bool, speed: float) -> void:
 		return
 	motor.pitch_scale = clampf(0.7 + absf(speed)/12.0, 0.7, 2.6)
 	if not motor.playing: motor.play()
+
 func play_effect(effect: String) -> void:
 	if DisplayServer.get_name() == "headless": return
 	if not muted and effects.has(effect): effects[effect].play()
+
 func toggle_mute() -> void:
 	muted = not muted
 	if muted:
@@ -93,6 +110,21 @@ func toggle_mute() -> void:
 		ambient.play()
 		music.play()
 
+func play_voice(path: String) -> bool:
+	if not ResourceLoader.exists(path):
+		return false
+	var clip := load(path) as AudioStream
+	if clip == null:
+		return false
+	speech.stop()
+	speech.stream = clip
+	if not muted and DisplayServer.get_name() != "headless":
+		speech.play()
+	return true
+
+func play_operation(op_id: String) -> bool:
+	return play_voice("res://assets/voices/op_%s.wav" % op_id)
+
 func dialogue(title: String, line: String = "") -> void:
 	speech.stop()
 	if title.ends_with("ARJUN"):
@@ -104,8 +136,12 @@ func dialogue(title: String, line: String = "") -> void:
 		var chapters = preload("res://game/campaign.gd").CHAPTERS
 		for i in chapters.size():
 			if title == chapters[i].title:
-				speech.stream = load("res://assets/chapter%d.wav" % i)
+				var p := "res://assets/chapter%d.wav" % i if i < 6 else "res://assets/voices/chapter%d.wav" % i
+				if ResourceLoader.exists(p):
+					speech.stream = load(p)
 				break
+		if speech.stream == null and EXTRA_LEGACY.has(title) and ResourceLoader.exists(EXTRA_LEGACY[title]):
+			speech.stream = load(EXTRA_LEGACY[title])
 		if speech.stream == null:
 			var stories = preload("res://game/aftermath.gd").PROJECTS
 			var titles := ["The Architect","The Liberator","The Emperor","The Ordinary Life"]
@@ -117,6 +153,15 @@ func dialogue(title: String, line: String = "") -> void:
 				if title == project[1] and line in [project[4],project[5]]:
 					speech.stream = load("res://assets/legacy%d.wav" % (4+2*i+int(line == project[5])))
 					break
-		if speech.stream == null: return
+			if speech.stream == null and EXTRA_LEGACY_STEPS.has(title):
+				for ending_name in EXTRA_LEGACY:
+					var project: Array = stories[ending_name]
+					if title == project[1] and line in [project[4], project[5]]:
+						var step_path: String = EXTRA_LEGACY_STEPS[title][int(line == project[5])]
+						if ResourceLoader.exists(step_path):
+							speech.stream = load(step_path)
+						break
+		if speech.stream == null:
+			return
 	if not muted and DisplayServer.get_name() != "headless":
 		speech.play()

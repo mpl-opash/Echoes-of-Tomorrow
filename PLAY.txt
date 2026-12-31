@@ -1,69 +1,39 @@
-ECHOES OF TOMORROW    /    0.74    /    Windows x64 development build
+ECHOES OF TOMORROW    /    1.0    /    Nova Meridian Edition
 
-Extract the ZIP first. Launch EchoesOfTomorrow.exe. Godot is bundled.
-The executable is unsigned. This build has been tested headlessly on Linux.
-Native Windows rendering, performance and physical controllers remain unverified.
-
-Choose New game. Follow the gold marker to Arjun's garage, then press E on foot.
-Tab opens your field journal. Press Esc to pause, change settings or recover
-your car. F11 switches fullscreen. Switching away pauses active gameplay.
+Launch the game in Godot 4.8 (project.godot) or run the exported EchoesOfTomorrow.exe.
+Choose New game. Follow the glowing beacon to Arjun's garage, then press E on foot.
+Tab opens your field journal. ` (grave/tilde) opens your in-game Meridian OS phone
+(Messages, Contacts, Bank/Fuel, Quick Tools). Esc pauses, opens Settings
+(Low/Medium/High/Ultra graphics and English/Hindi/Gujarati language), or recovers your car.
+F11 toggles fullscreen.
 
 WASD move or drive     Shift sprint       Mouse look     F enter or exit
-Space brake            Z chase view       X rear view    1 / 2 story choice
-Y switch year          L evidence         G talk         I sponsor a job
-Q strike               C timed block      H heal         J buy a kit
+Space brake            Z chase view       X rear view (driving) / EMP pulse (on foot)
+1 / 2 story choice     Y switch year      L evidence     G talk   I sponsor a job
+Q strike / takedown    C timed block      H heal         J buy a kit
 K district jobs        N switch route     O properties   P buy    U improve
-B workshop trade       V visit venue      F1 details     F2 graphics
-F3 paint car           F4 outfit          R rain         M mute
+B workshop trade       V visit venue      F1 details     F2 graphics (4 presets)
+F3 paint car           F4 outfit          F5 switch vehicle & refuel (garage)
+R rain                 M mute             Backspace show depot record (police)
+F6 manual save         F9 load manual     T Future Echo comparison   ` phone
 
-F6 saves manually. F9 loads the manual slot. Restore checkpoint returns to
-automatic story progress. Starting a new story replaces the checkpoint when
-you complete the first objective. Manual saves remain separate.
+Campaign: 7 chapters, 14 dual-year operations, 7 endings, and 7 aftermath missions.
+Vehicles: Meridian Sedan, Vector Coupe, Utility Van, and Patrol Cruiser (press F5 at
+Arjun's garage). Wanted level (0-3 stars) escalates during combat and cools when hidden
+or cleared immediately with the depot record (Backspace).
 
-Optional benchmark: run Benchmark.cmd with the game closed. It cycles graphics
-presets and weather for about a minute, then writes benchmark.json and nine
-screenshots to the game's user data folder. Existing benchmark files with
-the same names are replaced. It does not write story progress.
+LAN & Online Co-op (v1.0.0)
+- Title screen -> Host co-op generates a 6-character room code and advertises on LAN
+  UDP 27846. Pilots press Scan LAN or enter the IPv4 + room code and Join as pilot.
+- Host presses F8 to accept or F10 to reject/disconnect. Both players must match v1.0.0.
+- Optional public lobby server: see server/README.md (Node.js & Cloudflare Worker).
 
-Future Echo   /   Press T or hold Back and tap RB before a decision to compare
-outcomes. Close the journal, then choose at the gold marker. Use Y to see the
-future landmarks after unlocking 2065. See STATUS.txt for current limitations.
+Benchmark
+- Run with `-- --benchmark`. Cycles Low, Medium, High, and Ultra (clear & rain) plus
+  3 encounter shots, then writes benchmark.json and 11 PNGs to the user data folder.
+- Pause and focus-loss are locked out during benchmark runs so captures stay clean.
 
-Stealth   Hold Ctrl on foot to move quietly. Approach an unaware guard from
-behind and press Q within two metres. Inside 1.1 metres they sense you.
-Rain shortens initial sight range. Alerted guards can still track you.
-
-The missing manifest   After unlocking Future Echo, press K at the purple
-marker 40 m west of the centre. Scan at the centre in 2065 and deliver
-40 m east in 2045. Use Y to change year and K at each stop. Base pay $85.
-
-Rescue service and shared-keyboard co-op
-On foot at 1–25 HP, the drone automatically restores 30 HP if charged.
-F7 switches between automatic service and a second player. Use arrow keys
-to steer within four metres of Alex. Hold End near Alex to heal, or Delete
-within 2.5 metres of a visible hostile guard to interrupt and stun for 3s.
-Healing uses 60s of shared recharge, stun uses 12s. Driving docks the drone.
-
-Network drone co-op for two trusted players
-Host runs Host.cmd and enters a game. Pilot runs Pilot.cmd and enters the
-host IPv4 address. Both need this version and a route between the computers
-on UDP 27845. Use a private LAN or trusted private network. The host
-presses F8 to approve a request or F10 to reject or disconnect. There is no password, matchmaking, relay or NAT traversal.
-The pilot has a north-up tactical map. Use arrows to fly, End for first aid,
-Delete to stun, Esc to disconnect. The host controls the story and saves.
-Do not expose the unauthenticated host to public networks.
-
-v0.74   Both players must use this version. On the pilot map, each ring
-is two metres. Gold indicates patrol, red indicates alert, and blue shows
-remaining stun time. Lines indicate facing direction. After standby or a
-signal interruption, release all drone controls before sending a new command.
-
-From the title screen choose Host co-op, then start or continue a game.
-The pilot enters the host IPv4 address and selects Join as pilot. Only
-accept the expected player on a trusted private network. Approval requests
-expire after 30 seconds. Launch scripts remain available as shortcuts.
-
-Police clearance   After the garage decision, show the recovered depot
-record with Backspace on foot within 8 m of a conscious officer in view.
-Patrols stand down for 25 seconds. A strike or drone stun ends the pass.
-The record can be shown again 90 seconds after its last successful use.
+Voice & Assets
+- Includes original OpenAI Sound clips and 34 locally synthesized offline Windows SAPI
+  voice clips covering all 14 chapter operations, Chapter 7, endings, venues, and jobs.
+- See docs/ASSET-CREDITS.md and docs/STATUS.txt for full provenance and limits.

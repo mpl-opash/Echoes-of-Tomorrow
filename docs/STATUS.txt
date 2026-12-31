@@ -1,29 +1,40 @@
-Echoes of Tomorrow 0.74   /   Development build
+Echoes of Tomorrow 1.0.0   /   Final Release Build
 
-Working in the automated checks
-Local rescue drone co-op and automatic first aid. See PLAY.txt for controls.
-The missing manifest adds a two-year courier job. Sedans have static cabins.
-Opening missions, six decision chapters, four endings and four follow-up missions.
-Driving, melee, guard pursuits, 25 residents, traffic, jobs and five properties.
-Quiet movement, sight cones, rain visibility and rear takedowns.
-Manual saves, checkpoints, controller mappings, settings and field journal.
-T compares outcomes before a decision. Y switches between 2045 and 2065.
-The future landmarks are non-solid projections. The forecast assumes no further
-intervention over ten shifts. It does not predict every story event.
+Completed & verified (automated + standalone Windows EXE benchmark)
+- Standalone Windows x64 executable exported with Godot 4.8:
+  `build/EchoesOfTomorrow.exe` (306.43 MB) and packaged ZIP
+  `D:\Echoes-of-Tomorrow-v1.0.0-Windows-x64.zip` (238.80 MB).
+- 30 CC0-1.0 PBR GLB models from mintdotgg/free-3d-models (skyscrapers, apartments,
+  retail, pharmacy, cinema, garage, 6 vehicles, trees, streetlamps, benches, trash bins,
+  planters, 5 realistic human characters, and 4 walk-in venue interior props).
+- Full lighting/rendering overhaul: ACES Filmic, Glow/Bloom (Medium+), night-lit
+  windows, streetlamp pools, headlights, clearcoat car paint, normal-mapped ground &
+  roads, soft contact shadows, slim dark-slate traffic signals, translucent slanted rain
+  streaks, glowing beacons, HUD glass panel, and 4 presets (Low/Medium/High/Ultra).
+- Campaign: Awakening arc, 7 authored chapters, 14 dual-year operations, all 7 endings,
+  and 7 aftermath missions with permanent perks (backward-compatible with 6-choice saves).
+- Gameplay systems: 4 vehicle types (F5 swap + fuel/limp mode/refuel), Wanted level
+  (0-3 stars), EMP Pulse (X on foot with shockwave ring), Meridian OS smartphone (` key:
+  Messages, Contacts, Bank/Fuel, Quick Tools), evidence clearance (Backspace), stealth &
+  timed block/stagger, rescue drone co-op (F7 / LAN).
+- Full offline voice pack: original OpenAI Sound clips plus 34 local Windows SAPI TTS
+  clips covering all 14 operations, Chapter 7, 3 new endings, 6 new aftermath steps,
+  venues, jobs, opening lines, and police clearance — with 24 Hz lip-sync curves.
+- Localization: English (en), Hindi (hi), and Gujarati (gu) UI, Awakening objectives,
+  phone tabs, fuel/wanted/HUD labels with runtime `Nirmala.ttf` font fallback.
+- Multiplayer: ENet 2P rescue drone co-op with v1.0.0 version check, 6-char room code
+  handshake, host approval (F8/F10), UDP LAN discovery (27846), plus tested Node.js
+  lobby server (`server/matchmaker.mjs`) and Cloudflare Worker (`server/worker.js`).
+- Measured standalone EXE FPS on Intel Core i5-6500 / Intel HD Graphics 530 (1280x720,
+  VSync=1): Low 71.3/75.0 FPS, Medium 54.1/50.4 FPS, High 48.4/39.9 FPS, Ultra 42.1/41.0 FPS.
+- Automated verification: `--editor --import --quit`, 42/42 Godot headless tests,
+  `--quit-after 120`, 2-process ENet link test, `node --check`, and `node --test`.
 
-Release priorities
-1. Run a native Windows playthrough and test keyboard, mouse and physical gamepad.
-   Measure frame times, memory, loading and performance on integrated graphics.
-   The benchmark times six camera orbits and captures three encounter shots.
-2. Replace basic character and vehicle meshes with detailed rigged assets.
-   Improve facial animation, building interiors, lighting, surfaces and level of detail.
-3. Expand mission variety and the consequences of changing years. Current objectives
-   rely heavily on travel, interactions, equipment transfer and dialogue choices.
-4. Expand pedestrian routines, traffic beyond the four-car loop and melee encounters.
-5. Stage individual cutscenes and record dialogue and environmental audio.
-   All four epilogues and eight legacy steps have AI narration. Opening and chapter narration is partial.
-6. Complete balancing, save migration checks, accessibility, localization and signing.
-   The executable is unsigned. Direct network drone co-op is experimental.
-
-Headless tests exercise game logic. They cannot establish visual quality, native
-Windows compatibility, hardware FPS, audio quality or the feel of controls.
+External items outside local build scope
+- Mint CC0 human models are static sculpted PBR meshes (subtle bob/sway rather than
+  skeletal motion-capture rigs).
+- New voice clips use offline Windows SAPI TTS rather than human studio actors.
+- Public internet matchmaking requires deploying `server/matchmaker.mjs` or
+  `server/worker.js` to a live HTTPS host (plus relay/TURN for symmetric NAT).
+- Executable is unsigned (needs a code-signing certificate to clear SmartScreen).
+- Physical gamepad and multi-PC LAN/internet playtesting require real devices/players.
